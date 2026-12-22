@@ -1,10 +1,13 @@
 
-/* LiTC workspace demo: the screens. Sample data comes from data.js. */
+/* LiTC workspace: the screens. boot.js loads the records into window.LITC and saves what changes.
+   L.sample is true only for `npm run demo`, which shows made-up records and saves nothing. */
 {
   'use strict';
   const L = window.LITC;
   const NOW = L.TODAY;
   const add = L.add, diff = L.diff;
+  // The year the targets and the calendar cover. The first plan year is 2027.
+  const YEAR = Math.max(2027, NOW.getFullYear());
   const $ = (s, el = document) => el.querySelector(s);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fd = d => d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
@@ -25,16 +28,21 @@
   const toDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 
   const P = {}, E = {}, V = {}, O = {}, TK = {}, PJ = {}, B = {}, BR = {}, ORGN = {}, FORM = {};
-  L.people.forEach(x => { P[x.id] = x; });
-  L.EVENTS.forEach(x => { E[x.id] = x; });
-  L.VENUES.forEach(x => { V[x.id] = x; });
-  L.orgs.forEach(x => { O[x.id] = x; ORGN[x.name] = x; });
-  L.tasks.forEach(x => { TK[x.id] = x; });
-  L.projects.forEach(x => { PJ[x.id] = x; });
+  // Look-ups by id. Run again after records arrive from another browser.
+  function indexRecords() {
+    for (const m of [P, E, V, O, ORGN, TK, PJ]) for (const k of Object.keys(m)) delete m[k];
+    L.people.forEach(x => { P[x.id] = x; });
+    L.EVENTS.forEach(x => { E[x.id] = x; });
+    L.VENUES.forEach(x => { V[x.id] = x; });
+    L.orgs.forEach(x => { O[x.id] = x; ORGN[x.name] = x; });
+    L.tasks.forEach(x => { TK[x.id] = x; });
+    L.projects.forEach(x => { PJ[x.id] = x; });
+  }
+  indexRecords();
   L.BOARD.forEach(x => { B[x.id] = x; });
   L.BRING.forEach(x => { BR[x.id] = x; });
   L.FORMS.forEach(x => { FORM[x.id] = x; });
-  const LUCIA = L.KEY.lucia;
+  const LUCIA = L.KEY.lucia; // sample data only: the event lead in the "View as" preview
 
   const who = k => B[k] ? B[k].first : P[k] ? P[k].name : k === 'other3' ? 'The other three' : '';
   const andList = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
@@ -49,11 +57,14 @@
   const STATUS = { pending: 'Pending', scheduled: 'Scheduled', in_progress: 'In progress', waiting: 'Waiting', done: 'Done' };
   const STATUS_ORDER = ['pending', 'scheduled', 'in_progress', 'waiting', 'done'];
   const dot = b => b ? `<span class="tag"><span class="dot d-${b}" aria-hidden="true"></span>${esc(BR[b].name)}</span>` : '<span class="mut">No profile yet</span>';
-  const bar = (f, cls = '') => `<span class="bar ${cls}"><i style="width:${(Math.max(0, Math.min(1, f)) * 100).toFixed(1)}%"></i></span>`;
-  const sbar = (parts, cls = '') => `<span class="bar ${cls}">${parts.map(([f, c]) => `<i class="${c}" style="width:${(Math.max(0, Math.min(1, f)) * 100).toFixed(1)}%"></i>`).join('')}</span>`;
+  const bar = (f, cls = '') => `<span class="bar ${cls}"><i style="width:${(Math.max(0, Math.min(1, f || 0)) * 100).toFixed(1)}%"></i></span>`;
+  const sbar = (parts, cls = '') => `<span class="bar ${cls}">${parts.map(([f, c]) => `<i class="${c}" style="width:${(Math.max(0, Math.min(1, f || 0)) * 100).toFixed(1)}%"></i>`).join('')}</span>`;
   const row = (label, viz, val) => `<div class="row"><span class="rl" title="${esc(label)}">${esc(label)}</span>${viz}<span class="rv">${esc(val)}</span></div>`;
   const where = e => e.venue ? V[e.venue].name : e.place || 'Venue to be announced';
-  const runBy = e => e.kind === 'Main' ? `Run by ${names(e.pair)}${e.lead ? `, with ${who(e.lead)} as event lead` : ''}` : `Run by ${who(e.lead)}, ${lc(P[e.lead].role || 'lead')}`;
+  const runBy = e => e.pair?.length ? `Run by ${names(e.pair)}${e.lead ? `, with ${who(e.lead)} as event lead` : ''}` : e.lead ? `Run by ${who(e.lead)}, ${lc(P[e.lead]?.role || 'lead')}` : 'Nobody is assigned to run it yet';
+  // The event the overview screens lead with: the next main one, or the next of any kind.
+  const upcoming = () => L.EVENTS.filter(e => e.date >= NOW).sort((a, b) => a.date - b.date);
+  const nextEvent = () => L.sample ? E.e5 : upcoming().find(e => e.kind === 'Main') || upcoming()[0] || null;
   const TILE = '<span class="tile" aria-hidden="true"><svg viewBox="0 0 100 100" fill="currentColor"><rect x="14" y="20" width="8" height="34"/><rect x="14" y="46" width="24" height="8"/><rect x="46" y="46" width="8" height="8"/><rect x="62" y="46" width="24" height="8"/><rect x="70" y="54" width="8" height="34"/></svg></span>';
   const LOCK = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
   // Line icons, drawn on a 24 by 24 grid
@@ -102,7 +113,7 @@
     ['org', 'Organization', 'A group, company or investor'],
     ['deal', 'Sponsorship', 'An ask, a pledge or a payment'],
     ['venue', 'Venue', 'A room, its contact and its cost'],
-    ['call', 'Call for event talent', 'Posted on the public site'],
+    ['call', 'Call for event talent', L.sample ? 'Posted on the public site' : 'A role an event needs'],
     ['talent', 'Event talent', 'A person or business we book'],
     ['event', 'Event', 'One that a lead runs'],
     ['task', 'Task', 'On any project’s plan'],
@@ -168,13 +179,13 @@
     sponsors: [['new', 'deal', 'Add a sponsorship']],
     venues: [['new', 'venue', 'Add a venue']],
     talent: [['new', 'talent', 'Add event talent'], ['new', 'call', 'Post a call for event talent']],
-    calendar: [['luma', '', 'Sync Luma now'], ['new', 'event', 'Add an event']],
+    calendar: L.sample ? [['luma', '', 'Sync Luma now'], ['new', 'event', 'Add an event']] : [['new', 'event', 'Add an event']],
     projects: [['new', 'task', 'Add a task']],
     actions: [['new', 'action', 'Add an action']],
     pathway: [['new', 'volunteer', 'Add a volunteer']],
     feedback: [['new', 'feedback', 'Log feedback']],
     decisions: [['new', 'decision', 'Record a decision']],
-    inbox: [['go', 'add', 'How information gets in'], ['go', 'site', 'Send a test form']],
+    inbox: [['go', 'add', 'How information gets in'], ['go', 'site', L.sample ? 'Send a test form' : 'Log a form']],
   };
   const head = (title, sub) => {
     const acts = role === 'board' ? HEAD_ACTS[cur] || [] : cur === 'projects' ? HEAD_ACTS.projects : [];
@@ -289,7 +300,7 @@
   }
 
   // Measures
-  const mainEvents = L.EVENTS.filter(e => e.kind === 'Main');
+  const mainEvents = () => L.EVENTS.filter(e => e.kind === 'Main' && e.date.getFullYear() === YEAR);
   const isSponsored = e => L.deals.some(d => d.event === e.id && d.pkg === 'event' && (d.stage === 'Received' || d.stage === 'Pledged'));
   const amt = s => sum(L.deals.filter(d => d.stage === s).map(d => d.amount));
   const measures = () => ({
@@ -300,8 +311,8 @@
     back: L.pathway.filter(x => x.cameBack).length,
     ny: L.pathway.filter(x => x.notYet).length,
     active: L.pathway.filter(x => ['Active volunteer', 'Role test', 'Confirmation one-on-one', 'Confirmed lead'].includes(x.step)).length,
-    held: mainEvents.filter(e => e.date < NOW).length,
-    sponsored: mainEvents.filter(isSponsored).length,
+    held: mainEvents().filter(e => e.date < NOW).length,
+    sponsored: mainEvents().filter(isSponsored).length,
   });
   const shiftTotals = ev => { const s = L.shifts.filter(x => x.event === ev); return { need: sum(s.map(x => x.need)), filled: sum(s.map(x => x.people.length)) }; };
   const pkgName = id => L.PACKAGES.find(k => k.id === id).name;
@@ -323,82 +334,83 @@
 
   // ---------- Home ----------
   const longDate = d => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const PACE = diff(new Date(2027, 0, 1), NOW) / 365;
+  const PACE = Math.max(0, diff(new Date(YEAR, 0, 1), NOW) / 365);
   // A year target is met, on pace for the date, close to pace, or behind. Always shown with its label.
-  const kstate = (f, pace) => f >= 1 ? ['met', 'Target met'] : f >= pace ? ['on', 'On pace'] : f >= pace * 0.8 ? ['close', 'Close'] : ['behind', 'Behind'];
+  const kstate = (f, pace) => f >= 1 ? ['met', 'Target met'] : NOW.getFullYear() < YEAR ? ['none', `${YEAR} target`] : f >= pace ? ['on', 'On pace'] : f >= pace * 0.8 ? ['close', 'Close'] : ['behind', 'Behind'];
   function vHome() {
     const m = measures(), att = attention();
     const gap = 100000 - m.rec - m.pled;
-    const e = E.e5, g = shiftTotals('e5'), k1 = L.calls.find(c => c.id === 'k1');
-    const days = diff(NOW, e.date);
+    const e = nextEvent(), g = e ? shiftTotals(e.id) : { need: 0, filled: 0 }, k1 = L.calls.find(c => c.id === 'k1');
+    const days = e ? diff(NOW, e.date) : 0, plan5 = e && PJ['pj-' + e.id];
     const T = [
-      ['Main events held', `${m.held} of 6`, m.held / 6, ['on', 'On schedule'], `Next is Growth night, ${fd(e.date)}`, 'calendar'],
-      ['Events with a sponsor', `${m.sponsored} of 6`, m.sponsored / 6, kstate(m.sponsored / 6, PACE), 'The year-end ask is out', 'sponsors'],
+      ['Main events held', `${m.held} of 6`, m.held / 6, L.sample ? ['on', 'On schedule'] : kstate(m.held / 6, PACE), e ? `Next is ${e.name}, ${fd(e.date)}` : 'None on the calendar yet', 'calendar'],
+      ['Events with a sponsor', `${m.sponsored} of 6`, m.sponsored / 6, kstate(m.sponsored / 6, PACE), L.sample ? 'The year-end ask is out' : 'Target 6 by year end', 'sponsors'],
       ['People with a profile', String(m.profiles), m.profiles / 250, kstate(m.profiles / 250, PACE), 'Target 250 by year end', 'people'],
       ['Introductions requested', String(m.intros), m.intros / 60, kstate(m.intros / 60, PACE), 'Target 60 by year end', 'map'],
-      ['Ended in a meeting', pct(m.met, m.intros) + '%', m.met / m.intros / 0.5, kstate(m.met / m.intros / 0.5, 1), 'Target: half of all requests', 'map'],
+      ['Ended in a meeting', pct(m.met, m.intros) + '%', m.met / (m.intros || 1) / 0.5, m.intros ? kstate(m.met / m.intros / 0.5, 1) : ['none', 'No requests yet'], 'Target: half of all requests', 'map'],
       ['Volunteers beyond the E-Board', String(m.active), m.active / 6, kstate(m.active / 6, PACE), 'Target 6 by year end', 'pathway'],
       ['Sponsorship committed', k$(m.rec + m.pled), (m.rec + m.pled) / 1e5, kstate((m.rec + m.pled) / 1e5, PACE), `${k$(m.rec)} received, of $100K`, 'sponsors'],
-      ['“Not yet” who came back', `${m.back} of ${m.back + m.ny}`, m.back / Math.max(1, m.back + m.ny), ['none', 'No target'], `The other ${m.ny} each have a next task`, 'pathway'],
+      ['“Not yet” who came back', `${m.back} of ${m.back + m.ny}`, m.back / Math.max(1, m.back + m.ny), ['none', 'No target'], m.ny ? `The other ${m.ny} each have a next task` : 'Nobody is at “not yet”', 'pathway'],
     ];
     const tiles = T.map(([l, v, f, [sk, sl], s, go]) => `<li class="kt"><span class="kt-l">${esc(l)}</span><span class="kt-v"><b>${esc(v)}</b><span class="kt-st st-${sk}">${esc(sl)}</span></span><span class="kbar st-${sk}"><i style="width:${(Math.max(0.03, Math.min(1, f)) * 100).toFixed(1)}%"></i></span><span class="kt-s">${esc(s)}</span><button type="button" data-go="${go}" aria-label="${esc(`${l}: ${v}, ${sl}. Open ${navTitle(go)}`)}"></button></li>`).join('');
     const met = [m.profiles >= 250 ? 'people' : '', m.intros >= 60 ? 'introductions' : ''].filter(Boolean);
-    const headline = met.length ? `Past the year’s target on ${andList(met)}, with ${k$(gap)} of sponsorship still to land` : `On pace in most areas, with ${k$(gap)} of sponsorship still to land`;
+    const started = L.people.length || L.EVENTS.some(x => x.date >= NOW) || L.intros.length || L.deals.length;
+    const headline = !L.sample && !started ? 'Start with the people you know' : gap <= 0 ? 'Past the year’s sponsorship target' : !L.sample && !met.length ? `${k$(gap)} of the ${YEAR} sponsorship target still to land` : met.length ? `Past the year’s target on ${andList(met)}, with ${k$(gap)} of sponsorship still to land` : `On pace in most areas, with ${k$(gap)} of sponsorship still to land`;
     return `<section class="brief"><p class="kick"><span class="kdot" aria-hidden="true"></span>Briefing · ${esc(longDate(NOW))}</p>
       <h1>${esc(headline)}</h1>
-      <p class="lede">Growth night is ${plural(days, 'day')} out. ${g.filled} of ${g.need} volunteer shifts are filled, the panel has ${k1.booked} of ${k1.need} speakers, and ${plural(att.length, 'item')} across the workspace need a look.</p></section>
-    ${st.intro ? `<aside class="note" aria-label="About this demo"><div><h2 class="h3">This is the LiTC workspace at full size, nine months into 2027</h2><p>One private site for the four of us: people, introductions, partners, venues, events and the plans behind them, fed by our public site and Luma. Its project timelines and connection map borrow from Amaru Motion. New, at the top, shows how information goes in, and View as switches to what a volunteer event lead would see.</p></div><div class="note-a"><button type="button" class="btn" data-go="add">How information gets in</button><button type="button" class="btn" data-go="projects">Open a project timeline</button><button type="button" class="btn" data-act="as-lead">View as an event lead</button><button type="button" class="lk" data-act="hide-intro">Hide this</button></div></aside>` : ''}
-    <section class="nm" aria-label="The next move"><div><p class="kick"><span class="kdot" aria-hidden="true"></span>The next move</p><h2>Fill the last ${plural(g.need - g.filled, 'shift')} for Growth night</h2><p>${g.filled} of ${g.need} volunteer shifts are filled, and every shift should be filled by ${esc(fd(fillBy(e)))}, a week before the night. ${esc(P[e.lead].name)} leads the event with ${esc(names(e.pair))}.</p><div class="nm-a"><button type="button" class="btn ember" data-go="shifts" data-arg="e5">Staff the shifts</button><button type="button" class="btn" data-go="projects" data-arg="pj-e5">Open the timeline</button></div></div><div class="cd" aria-hidden="true"><b>${days}</b><span>days to go</span></div></section>
+      <p class="lede">${!e ? 'No event is on the calendar yet. ' : `${esc(e.name)} is ${days ? plural(days, 'day') + ' out' : 'today'}. ${g.need ? `${g.filled} of ${g.need} volunteer shifts are filled${L.sample ? `, the panel has ${k1.booked} of ${k1.need} speakers` : ''}. ` : 'It has no volunteer shifts yet. '}`}${att.length ? `${plural(att.length, 'item')} across the workspace ${att.length === 1 ? 'needs' : 'need'} a look.` : 'Nothing needs attention.'}</p></section>
+    ${L.sample && st.intro ? `<aside class="note" aria-label="About this demo"><div><h2 class="h3">This is the LiTC workspace at full size, nine months into 2027</h2><p>One private site for the four of us: people, introductions, partners, venues, events and the plans behind them, fed by our public site and Luma. Its project timelines and connection map borrow from Amaru Motion. New, at the top, shows how information goes in, and View as switches to what a volunteer event lead would see.</p></div><div class="note-a"><button type="button" class="btn" data-go="add">How information gets in</button><button type="button" class="btn" data-go="projects">Open a project timeline</button><button type="button" class="btn" data-act="as-lead">View as an event lead</button><button type="button" class="lk" data-act="hide-intro">Hide this</button></div></aside>` : ''}
+    ${!e ? `<section class="nm" aria-label="The next move"><div><p class="kick"><span class="kdot" aria-hidden="true"></span>The next move</p><h2>${L.people.length ? 'Put the next event on the calendar' : 'Bring in your contacts'}</h2><p>${L.people.length ? 'Shifts, budgets, talent calls and the plan all hang from the event.' : 'Import a Luma guest list or another spreadsheet, or add people one at a time.'}</p><div class="nm-a"><button type="button" class="btn ember" ${L.people.length ? 'data-act="new|event"' : 'data-go="add"'}>${L.people.length ? 'Add an event' : 'Import a spreadsheet'}</button><button type="button" class="btn" data-act="new|${L.people.length ? 'person' : 'event'}">${L.people.length ? 'Add a person' : 'Add an event'}</button></div></div></section>` : `<section class="nm" aria-label="The next move"><div><p class="kick"><span class="kdot" aria-hidden="true"></span>The next move</p><h2>${!g.need ? `Add volunteer shifts for ${esc(e.name)}` : g.filled < g.need ? `Fill the last ${plural(g.need - g.filled, 'shift')} for ${esc(e.name)}` : `${esc(e.name)} is fully staffed`}</h2><p>${g.need ? `${g.filled} of ${g.need} volunteer shifts are filled, and every shift should be filled by ${esc(fd(fillBy(e)))}, a week before the event. ` : ''}${esc(runBy(e))}.</p><div class="nm-a">${g.need ? `<button type="button" class="btn ember" data-go="shifts" data-arg="${e.id}">Staff the shifts</button>` : '<button type="button" class="btn ember" data-act="new|shift">Add a shift</button>'}${plan5 ? `<button type="button" class="btn" data-go="projects" data-arg="${plan5.id}">Open the timeline</button>` : ''}</div></div><div class="cd" aria-hidden="true"><b>${days}</b><span>${days === 1 ? 'day' : 'days'} to go</span></div></section>`}
     <h2 class="sr">Year one measures</h2><ul class="kpis">${tiles}</ul>
-    ${homeProjects()}
+    ${L.projects.length ? homeProjects() : ''}
     <div class="two">
-      <section><div class="sec-h"><h2>Needs attention</h2><span class="kick">${att.length} open</span></div><ol class="att">${att.slice(0, 8).map(a => `<li><span>${tone(a.tone)}</span><div><button type="button" class="lk strong" data-go="${a.go}"${a.arg ? ` data-arg="${a.arg}"` : ''}>${esc(a.text)}</button><span class="mut s">${esc(a.meta)}</span></div></li>`).join('')}</ol>${att.length > 8 ? `<p class="mut s">And ${att.length - 8} more across the workspace.</p>` : ''}</section>
-      <section><div class="sec-h"><h2>Coming in</h2><button type="button" class="lk s" data-go="add">How information gets in</button></div><ul class="feed">${homeFeed().map(feedLi).join('')}</ul></section>
+      <section><div class="sec-h"><h2>Needs attention</h2><span class="kick">${att.length} open</span></div><ol class="att">${att.slice(0, 8).map(a => `<li><span>${tone(a.tone)}</span><div><button type="button" class="lk strong" data-go="${a.go}"${a.arg ? ` data-arg="${a.arg}"` : ''}>${esc(a.text)}</button><span class="mut s">${esc(a.meta)}</span></div></li>`).join('') || '<li><span></span><p class="mut">Nothing needs attention.</p></li>'}</ol>${att.length > 8 ? `<p class="mut s">And ${att.length - 8} more across the workspace.</p>` : ''}</section>
+      <section><div class="sec-h"><h2>Coming in</h2><button type="button" class="lk s" data-go="add">How information gets in</button></div><ul class="feed">${homeFeed().map(feedLi).join('') || '<li><span></span><p class="mut">Nothing new yet.</p></li>'}</ul></section>
     </div>
-    <section class="nx">${nextUp()}</section>
+    ${e ? `<section class="nx">${nextUp()}</section>` : ''}
     <section><h2>What the numbers say</h2><div class="grid">${panels()}</div></section>`;
   }
   function homeFeed() {
     const out = [];
     L.inbox.slice().sort((a, b) => b.at - a.at).slice(0, 4).forEach(x => out.push({ ic: 'form', c: 'b', text: `${FORM[x.form].name}: ${P[x.pid] ? P[x.pid].name : 'a visitor'}`, meta: `Website form · ${who(x.owner)} follows up`, at: x.at, attr: P[x.pid] ? `data-open="person:${x.pid}"` : 'data-go="inbox"' }));
-    out.push({ ic: 'sync', c: 'g', text: `Luma: ${E.e5.rsvp} RSVPs for Growth night`, meta: 'Nightly sync of RSVPs and check-ins', at: new Date(2027, 8, 15, 2, 0), attr: 'data-go="calendar"' });
+    if (L.sample) out.push({ ic: 'sync', c: 'g', text: `Luma: ${E.e5.rsvp} RSVPs for Growth night`, meta: 'Nightly sync of RSVPs and check-ins', at: new Date(2027, 8, 15, 2, 0), attr: 'data-go="calendar"' });
     L.pathway.filter(c => c.step === 'Introductory one-on-one' && !c.welcomed).forEach(c => out.push({ ic: 'pathway', c: 'e', text: `${P[c.pid].name} offered to volunteer`, meta: `Leader pathway · ${who(c.poc)} sends the one-on-one invite`, at: c.offered, attr: `data-open="cand:${c.pid}"` }));
     L.tellus.filter(f => f.status === 'New' && f.about !== 'An E-Board member').forEach(f => out.push({ ic: 'feedback', c: 'e', text: `New ${lc(f.kind)} through Tell us`, meta: `About ${lc(f.about)}`, at: f.on, attr: 'data-go="feedback"' }));
     return out.sort((a, b) => b.at - a.at).slice(0, 7).map(it => Object.assign(it, { when: whenTxt(it.at) }));
   }
   const feedLi = it => `<li><span class="fic ${it.c}" aria-hidden="true">${icon(it.ic)}</span><div><button type="button" class="lk" ${it.attr}>${esc(it.text)}</button><span class="s">${esc(it.meta)}</span></div><time>${esc(it.when)}</time></li>`;
   function nextUp() {
-    const e = E.e5, pj = PJ['pj-e5'], g = shiftTotals('e5'), b = L.budgets.e5;
+    const e = nextEvent(), pj = PJ['pj-' + e.id], g = shiftTotals(e.id), b = L.budgets[e.id], calls = L.calls.filter(c => c.event === e.id);
     const k1 = L.calls.find(c => c.id === 'k1'), k2 = L.calls.find(c => c.id === 'k2');
-    const sp = L.deals.filter(d => d.event === 'e5');
-    return `<p class="kick"><span class="kdot" aria-hidden="true"></span>Next main event</p><h2>${esc(e.name)}</h2>
-      <p class="big">${esc(fdw(e.date))}, ${esc(e.time)}, at ${lk('venue', e.venue, V[e.venue].name)}</p>
+    const sp = L.deals.filter(d => d.event === e.id);
+    return `<p class="kick"><span class="kdot" aria-hidden="true"></span>${e.kind === 'Main' ? 'Next main event' : 'Next event'}</p><h2>${esc(e.name)}</h2>
+      <p class="big">${esc(fdw(e.date))}, ${esc(e.time)}, at ${V[e.venue] ? lk('venue', e.venue, V[e.venue].name) : esc(where(e))}</p>
       <p>${esc(runBy(e))}.</p>
-      <p class="nx-st">${toneBadge(plan(pj).tone, plan(pj).label)} <button type="button" class="lk" data-go="projects" data-arg="pj-e5">Open the timeline</button></p>
+      ${pj ? `<p class="nx-st">${toneBadge(plan(pj).tone, plan(pj).label)} <button type="button" class="lk" data-go="projects" data-arg="${pj.id}">Open the timeline</button></p>` : ''}
       <dl class="facts">
-        <div><dt>RSVPs on Luma</dt><dd>${e.rsvp}</dd></div>
-        <div><dt>Volunteer shifts</dt><dd>${g.filled} of ${g.need} filled</dd></div>
-        <div><dt>Panel</dt><dd>${k1.booked} of ${k1.need} booked</dd></div>
-        <div><dt>Photographer</dt><dd>Call closes ${fd(k2.deadline)}</dd></div>
-        <div><dt>Budget committed</dt><dd>${money(sum(b.actual))} of ${money(sum(b.planned))}</dd></div>
-        <div><dt>Sponsors</dt><dd>${sp.map(d => `${esc(d.org)}, ${lc(d.stage)}`).join('; ')}</dd></div>
+        <div><dt>RSVPs</dt><dd>${e.rsvp || 'None recorded'}</dd></div>
+        <div><dt>Volunteer shifts</dt><dd>${g.need ? `${g.filled} of ${g.need} filled` : 'None yet'}</dd></div>
+        ${L.sample ? `<div><dt>Panel</dt><dd>${k1.booked} of ${k1.need} booked</dd></div>
+        <div><dt>Photographer</dt><dd>Call closes ${fd(k2.deadline)}</dd></div>` : calls.map(c => `<div><dt>${esc(c.tag)}</dt><dd>${c.booked} of ${c.need} booked</dd></div>`).join('')}
+        <div><dt>Budget committed</dt><dd>${b && sum(b.planned) ? `${money(sum(b.actual))} of ${money(sum(b.planned))}` : 'No budget yet'}</dd></div>
+        <div><dt>Sponsors</dt><dd>${sp.map(d => `${esc(d.org)}, ${lc(d.stage)}`).join('; ') || 'None yet'}</dd></div>
       </dl>`;
   }
   const panel = (title, line, body, go, goText) => `<section class="panel"><h3>${esc(title)}</h3><p class="mut s">${esc(line)}</p>${body}${go ? `<p class="more"><button type="button" class="lk s" data-go="${go}">${esc(goText)}</button></p>` : ''}</section>`;
   function panels() {
     const m = measures();
-    const p1 = mainEvents.filter(e => e.guests.length).map(e => { const r = e.returning, n = e.guests.length; return row(e.name, sbar([[r / n, ''], [(n - r) / n, 'l2']]), `${r} back, ${n - r} new`); }).join('');
+    const p1 = mainEvents().filter(e => e.guests.length).map(e => { const r = e.returning, n = e.guests.length; return row(e.name, sbar([[r / n, ''], [(n - r) / n, 'l2']]), `${r} back, ${n - r} new`); }).join('');
     const guests = L.people.filter(p => p.ci > 0);
     const bk = [['1 event', p => p.ci === 1], ['2 events', p => p.ci === 2], ['3 or 4', p => p.ci >= 3 && p.ci <= 4], ['5 or more', p => p.ci >= 5]].map(([l, f]) => [l, guests.filter(f).length]);
     const bmax = Math.max(...bk.map(x => x[1]));
-    const p2 = bk.map(([l, n]) => row(l, bar(n / bmax), plural(n, 'person', 'people'))).join('') + `<p class="s mut">${(sum(guests.map(p => p.ci)) / guests.length).toFixed(1)} check-ins per guest on average, counting 2026.</p>`;
+    const p2 = bk.map(([l, n]) => row(l, bar(n / bmax), plural(n, 'person', 'people'))).join('') + `<p class="s mut">${(sum(guests.map(p => p.ci)) / (guests.length || 1)).toFixed(1)} check-ins per guest on average, counting 2026.</p>`;
     const sN = PW.map(x => [x.n ? `${x.n}. ${x.col}` : x.col, L.pathway.filter(c => c.step === x.step).length]);
     const smax = Math.max(...sN.map(x => x[1]));
     const p3 = sN.map(([s, n]) => row(s, bar(n / smax), plural(n, 'person', 'people'))).join('');
     const rep = L.inbox.filter(x => x.replied);
     const hrs = rep.map(x => (x.replied - x.at) / 36e5);
     const byForm = L.FORMS.map(f => [f.name, rep.filter(x => x.form === f.id).map(x => (x.replied - x.at) / 36e5)]).filter(x => x[1].length);
-    const p4 = `<p class="kpi"><b>${Math.round(median(hrs))} hours</b> median first reply, ${pct(hrs.filter(h => h <= 72).length, hrs.length)}% within 3 days</p>` + byForm.map(([n, h]) => row(n, bar(median(h) / 96), `${Math.round(median(h))} hours`)).join('');
+    const p4 = `<p class="kpi">${hrs.length ? `<b>${Math.round(median(hrs))} hours</b> median first reply, ${pct(hrs.filter(h => h <= 72).length, hrs.length)}% within 3 days` : 'No replies logged yet.'}</p>` + byForm.map(([n, h]) => row(n, bar(median(h) / 96), `${Math.round(median(h))} hours`)).join('');
     const I = L.intros, up = I.filter(i => i.dir === 'Up').length;
     const reach = [['Asked', I.length], ['Offered', I.filter(i => ['Offered', 'Introduced', 'Met'].includes(i.stage)).length], ['Introduced', I.filter(i => ['Introduced', 'Met'].includes(i.stage)).length], ['Met', m.met]];
     const p5 = row('Up or across', sbar([[up / I.length, ''], [(I.length - up) / I.length, 'l2']]), `${up} up, ${I.length - up} across`) + reach.map(([l, n]) => row(l, bar(n / I.length), String(n))).join('');
@@ -413,11 +425,11 @@
       panel('Returning guests', 'Guests at each main event who had been before.', p1, 'calendar', 'Open the calendar'),
       panel('Check-ins per person', 'How often the same people come back.', p2, 'people', 'Open People'),
       panel('Volunteers by pathway step', 'Who is moving toward a lead role, and who is waiting on us.', p3, 'pathway', 'Open the leader pathway'),
-      panel('Time to first reply', 'From a website form to our first reply, last three weeks.', p4, 'inbox', 'Open the website inbox'),
+      panel('Time to first reply', 'From a website form to our first reply.', p4, 'inbox', 'Open the website inbox'),
       panel('Introductions, across and up', 'This year’s asks and how far each got.', p5, 'map', 'Open Connections'),
       panel('Sponsorship against $100K', 'Pledged is not received, so we track both.', p6, 'sponsors', 'Open Sponsors'),
       panel('Open actions per owner', 'From the Sunday meetings, so the load stays even.', p7, 'actions', 'Open Actions'),
-      panel('Hours a month per E-Board member', 'Self-reported at the Sunday check-in.', p8, 'why', 'Why we track hours'),
+      ...(L.hours.length ? [panel('Hours a month per E-Board member', 'Self-reported at the Sunday check-in.', p8, 'why', 'Why we track hours')] : []),
     ].join('');
   }
 
@@ -430,7 +442,7 @@
     search: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
     star: on => `<svg class="ico" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.8 2.4 5 5.4.7-4 3.7 1 5.3L12 15.9l-4.8 2.6 1-5.3-4-3.7 5.4-.7Z"/></svg>`,
   };
-  let kbSeq = 100, kbDrag = '', kbPhEl = null;
+  let kbDrag = '', kbPhEl = null;
   const kbIso = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
   const kbIni = k => B[k] ? B[k].name.split(' ').map(w => w[0]).join('') : String(who(k) || '').split(' ').map(w => w[0]).join('').slice(0, 2);
   const kbOwn = k => { const i = L.BOARD.findIndex(b => b.id === k); return i < 0 ? 5 : i + 1; };
@@ -458,9 +470,9 @@
         const group = s.lists.find(l=>l.id===(p.initialLane || 'l'+rank)) || s.lists[0];
         if(!initial) group.ids.unshift(p.id);
         else group.ids.push(p.id);
-        s.cards[p.id]={id:p.id,pid:p.id,labels:[p.bring,p.intro?'intro':''].filter(Boolean),note:'',due:null,done:false};
+        s.cards[p.id]||={id:p.id,pid:p.id,labels:[p.bring,p.intro?'intro':''].filter(Boolean),note:'',due:null,done:false};
       }
-      Object.assign(s.cards[p.id],{title:p.name,owner:p.owner,ci:p.ci,stage:p.stage,sub:p.org || p.email});
+      Object.assign(s.cards[p.id]||={id:p.id,pid:p.id,labels:[],note:'',due:null,done:false},{title:p.name,owner:p.owner,ci:p.ci,stage:p.stage,sub:p.org || p.email});
     }
   }
   const lanes = () => { kbInit(); return st.organizer.lists.map(l=>[l.id,l.title]); };
@@ -547,10 +559,10 @@
   }
   function kbNew(s, l, t) {
     if (s.kind === 'actions') {
-      const status = l.status || 'Open', a = { id: 'a' + (L.actions.length + 1), text: t, owners: ['rob'], raised: NOW, due: add(NOW, l.week ? 6 : status === 'Open' ? 14 : 7), status, ref: '', done: status === 'Done' ? NOW : null };
+      const status = l.status || 'Open', a = { id: L.newId('a'), text: t, owners: ['rob'], raised: NOW, due: add(NOW, l.week ? 6 : status === 'Open' ? 14 : 7), status, ref: '', done: status === 'Done' ? NOW : null };
       L.actions.unshift(a); const c = kbMake(a); c.note = 'Raised on the board. Owner and date set to start; change them on the card.'; s.cards[c.id] = c; l.ids.push(c.id); return;
     }
-    const id = 'k' + (++kbSeq); s.cards[id] = { id, pid: '', title: t, sub: '', labels: [], due: null, done: false, note: '', owner: 'rob', ci: 0, stage: '', intros: 0 }; l.ids.push(id);
+    const id = L.newId('k'); s.cards[id] = { id, pid: '', title: t, sub: '', labels: [], due: null, done: false, note: '', owner: 'rob', ci: 0, stage: '', intros: 0 }; l.ids.push(id);
   }
   const kbCard = c => {
     const n = c.due ? diff(NOW, c.due) : 0;
@@ -643,6 +655,9 @@
   const hub={id:'hub',name:'Latinos in Tech Collective'};
   // Organization names on profiles need not have a partner record.
   const affiliationNodes = new Map();
+  // An organization known only from people's profiles has no record of its own until someone edits it, so its
+  // id comes from its name and is the same in every browser.
+  const affId = key => { let a = 5381, b = 52711; for (const c of key) { const n = c.codePointAt(0); a = Math.imul(a, 33) ^ n; b = Math.imul(b, 31) + n | 0; } return 'aff' + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
   function affiliations() {
     const names = new Set(L.orgs.map(o=>normalize(o.name)));
     const extra=[];
@@ -650,7 +665,7 @@
       const key=normalize(p.org);
       if(!key || ['between roles','self-employed'].includes(key)||names.has(key))continue;
       names.add(key);
-      if(!affiliationNodes.has(key)) affiliationNodes.set(key,{id:'aff'+(affiliationNodes.size+1),name:p.org,type:'Listed on profiles'});
+      if(!affiliationNodes.has(key)) affiliationNodes.set(key,{id:affId(key),key,name:p.org,type:'Listed on profiles'});
       extra.push(affiliationNodes.get(key));
     }
     for(const entry of companyLog){
@@ -660,7 +675,7 @@
     return L.orgs.concat(extra);
   }
   const record=id=>id==='hub'?hub:B[id]||P[id]||O[id]||[...affiliationNodes.values()].find(o=>o.id===id);
-  const isOrg=id=>!!O[id]||id?.startsWith('aff');
+  const isOrg=id=>!!O[id]||!!id?.startsWith('aff');
   const kind=id=>id==='hub'?'hub':isOrg(id)?'org':B[id]?'board':P[id]?.tier===3?'decision':P[id]?.tier===2?'leader':'person';
   const related=id=>L.intros.filter(i=>[i.to,i.from,i.via].includes(id));
   const connected=i=>i.stage==='Introduced'||i.stage==='Met';
@@ -833,7 +848,7 @@
       <div class="nm-pager">${netBtn('prev','back','Previous group')}<span id="nm-page"></span>${netBtn('next','arrow','Next group')}</div>
       <div class="nm-controls">${netBtn('home','target','Return to overview','Overview')}${netBtn('motion','pauseCloud','Pause motion')}
       ${netBtn('out','minus','Zoom out')}<button class="n-btn" data-net="fit" title="Reset zoom" id="net-z">100%</button>${netBtn('in','plus','Zoom in')}</div>
-    </div></section><p class="net-help">${net.focus?'Solid lines show direct LiTC activity. Dashed lines show connections to '+esc(record(net.focus).name)+'.':'Drag to move · Click to expand or collapse · Double-click for history.'} Demo edits reset on reload.</p>`;
+    </div></section><p class="net-help">${net.focus?'Solid lines show direct LiTC activity. Dashed lines show connections to '+esc(record(net.focus).name)+'.':'Drag to move · Click to expand or collapse · Double-click for history.'}${L.sample?' Demo edits reset on reload.':''}</p>`;
   }
 
   function mapLayout(W,H){
@@ -1480,7 +1495,7 @@
 
 
   const citySamples={p262:'Cambridge',p378:'Boston',p5:'Worcester',p70:'Cambridge',p744:'Lowell',p182:'Lawrence',p33:'Lowell',p19:'Worcester',p10:'Boston',p477:'Worcester',p118:'Worcester',p366:'Boston',p75:'Lowell',p377:'Lowell',p705:'Cambridge',p681:'Boston',p1:'Boston'};
-  L.people.forEach((p,i)=>{p.city=citySamples[p.id]||(p.profile?['Boston','Cambridge','Worcester','Boston','Lowell','Lawrence','Somerville'][i%7]:p.city||'');});
+  if(L.sample)L.people.forEach((p,i)=>{p.city=citySamples[p.id]||(p.profile?['Boston','Cambridge','Worcester','Boston','Lowell','Lawrence','Somerville'][i%7]:p.city||'');});
 
 
   const needList=['Funding','A cofounder or teammates','A job or new role','Customers or pilots','Mentorship','People to hire','Peers','Learning about tech','A way to give back'];
@@ -1496,13 +1511,13 @@
     p10:['Software engineer','Run a practical workshop for new developers.',['A way to give back'],['Mentoring','Teaching a workshop'],'Met during a community event.','Email','Shared an outline for a beginner workshop.','Review the proposed workshop dates',7],
     p378:['Director of people','Meet candidates for the next hiring round.',['People to hire'],['Jobs','Feedback'],'Connected through a partner group.','Call','Asked about the next recruiting event.','Share the fall calendar',3]
   };
-  for(const [pid,[job,goal,needs,offers,origin,type,note,next,offset]] of Object.entries(examples)){
+  if(L.sample)for(const [pid,[job,goal,needs,offers,origin,type,note,next,offset]] of Object.entries(examples)){
     const p=P[pid],date=add(NOW,-(Number(pid.slice(1))%6+3));if(pid==='p262')p.initialLane='l3';
     Object.assign(p,{job,goal,needs,offers,origin,reviewed:date,language:'English and Spanish',preference:'Small groups',activity:[{type,note,date,by:p.owner}]});
     const a={id:'follow'+pid,text:next,ref:pid,owners:[p.owner],status:'Open',done:null,source:'Person record',raised:date,due:add(NOW,offset)};
     L.actions.push(a);
   }
-  let profileTab='overview',followSeq=0;
+  let profileTab='overview';
   const personalActions=id=>L.actions.filter(a=>actionFor(a,id)&&['Open','Stuck'].includes(a.status)).sort((a,b)=>a.due-b.due);
   const latestActivity=p=>Math.max(p.lastSeen||0,p.joined||0,p.activity?.[0]?.date||0);
   function nextDue(p){
@@ -1525,26 +1540,28 @@
   // Log a meeting once. Contacts share the same entry. The original company
   // stays attached if someone later changes employers.
   const historyState={id:'',mode:'list',category:'',participant:'',index:0,period:''};
-  const companyLog=[];
+  const companyLog=L.activity||[];
   const orgKey=p=>['between roles','self-employed'].includes(normalize(p.org))?'':normalize(p.org);
   const companyAtEntry=ids=>Object.fromEntries(ids.filter(id=>P[id]).map(id=>[id,orgKey(P[id])]));
-  L.intros.forEach(i=>i.atCompany=companyAtEntry([i.from,i.to,i.via]));
-  for(const p of L.people){
+  if(L.sample)L.intros.forEach(i=>i.atCompany=companyAtEntry([i.from,i.to,i.via]));
+  if(L.sample)for(const p of L.people){
     for(const x of p.activity||[]){
       x.company=orgKey(p);x.people=[p.id];companyLog.push(x);
     }
   }
-  for(const a of L.actions)if(P[a.ref])a.company=orgKey(P[a.ref]);
+  if(L.sample)for(const a of L.actions)if(P[a.ref])a.company=orgKey(P[a.ref]);
   // Additional demo conversations for the company handoff example.
   function addConversation(company,people,type,by,date,note){
-    const x={company:normalize(company),people,type,by,date,note};
+    const x={id:L.newId('log'),company:normalize(company),people,type,by,date,note};
     companyLog.unshift(x);
     for(const pid of people)P[pid].activity=[x,...(P[pid].activity||[])].sort((a,b)=>b.date-a.date);
     return x;
   }
+  if(L.sample){
   addConversation('Brightwater Capital',['p705','p377'],'Meeting','brian',add(NOW,-13),'Bruno and Javier asked for a short description of the pitch round and the time commitment for judges.');
   addConversation('Brightwater Capital',['p681'],'Email','maria',add(NOW,-5),'Carlos shared the topics his team can cover at a founder workshop.');
   addConversation('Brightwater Capital',['p262','p681'],'Call','brian',add(NOW,-2),'Iván and Carlos reviewed the proposed session. They requested one example pitch to discuss with the group.');
+  }
   const actionFor=(a,id)=>a.ref===id||a.people?.includes(id);
   const actionAtCompany=(a,o)=>('company' in a?a.company===normalize(o.name):a.ref===o.id||P[a.ref]&&orgKey(P[a.ref])===normalize(o.name));
   const historyKinds={contact:'Conversations',intro:'Introductions',task:'Follow-ups',event:'Participation',record:'Record updates',business:'Company activity'};
@@ -1717,7 +1734,7 @@
     const firms=org?[]:orgsFor(p);
     const context=org?(people.length?`<fieldset class="hx-person-opts"><legend>Who took part?</legend>${people.map(person=>`<label class="pd-check"><input type="checkbox" name="participant" value="${person.id}">${esc(person.name)}</label>`).join('')}</fieldset><p class="mut s">Choose everyone who attended. Leave unchecked for a company-only entry.</p>`:'<p class="mut s">This activity will be saved on the company record.</p>'):
       firms.length?pdSelect('Also show on company history','company',orgKey(p)||'_solo',[['_solo','Contact only'],...firms.map(o=>[normalize(o.name),o.name])],false):'';
-    return `<p class="kick">Log activity</p><h2>${esc(p.name)}</h2><p class="mut s">Record what happened and what you promised. Demo date · ${fdy(NOW)}</p><form data-pd="activity" data-id="${p.id}" class="pd-form">
+    return `<p class="kick">Log activity</p><h2>${esc(p.name)}</h2><p class="mut s">Record what happened and what you promised.${L.sample?' Demo date · '+fdy(NOW):''}</p><form data-pd="activity" data-id="${p.id}" class="pd-form">
       <div class="pd-grid">${pdSelect('Activity','kind','Conversation',kinds,false)}${pdField('Date','date',iso(NOW),'date',true,'max="'+iso(NOW)+'"')}</div>
       ${context}${pdSelect('E-Board contact','by',owner,boardOpts(),false)}
       ${pdText('What happened?','note','',true)}
@@ -1749,7 +1766,7 @@
       const activity=addConversation(company,participants,v('kind'),v('by'),toDate(v('date')),v('note'));
       let task;
       if(v('next')){
-        task={id:'followup'+(++followSeq),ref:p.id,company:activity.company,people:participants,text:v('next'),raised:NOW,source:org?'Company record':'Person record',due:toDate(v('due')),owners:[v('owner')],status:'Open',done:null};
+        task={id:L.newId('followup'),ref:p.id,company:activity.company,people:participants,text:v('next'),raised:NOW,source:org?'Company record':'Person record',due:toDate(v('due')),owners:[v('owner')],status:'Open',done:null};
         L.actions.unshift(task);
       }
       undo=()=>{
@@ -2032,7 +2049,7 @@
     const spend = L.talent.filter(t => t.gigs.length);
     const rc = t => t.pid && P[t.pid] ? P[t.pid] : t;
     return head('Event talent', 'Find speakers, facilitators, performers and vendors for LiTC events. Each one has a full record, the same as a person’s.') + why('talent') +
-      `<h2>Open calls</h2><div class="calls">${calls.map(c => callCard(c, false)).join('')}</div>` +
+      `<h2>Open calls</h2><div class="calls">${calls.map(c => callCard(c, false)).join('') || '<p class="mut">No open calls.</p>'}</div>` +
       (role === 'board' ? formFields('talent') + `<h2>Event roster</h2>
       ${figs([[String(L.talent.length), 'people and businesses tagged'], [String(L.talent.filter(t => t.latino === 'Yes').length), 'say they are Latino-owned or Latino-led'], [String(spend.length), 'have worked an LiTC event']])}
       ${chips('talent', 'tag', [['', 'All']].concat(L.TAGS.map(t => [t, t])), 'Filter by event role')}` +
@@ -2042,19 +2059,21 @@
         { h: 'Reach them', f: t => reachIcons(rc(t)) },
         { h: 'Rate', f: t => esc(t.rate) },
         { h: 'Latino-owned, self-reported', f: t => esc(t.latino) },
-        { h: 'Past events', f: t => t.gigs.length ? esc(t.gigs.map(g => E[g].name).join(', ')) : '<span class="mut">None yet</span>' },
+        { h: 'Past events', f: t => t.gigs.length ? esc(t.gigs.map(g => E[g]?.name).filter(Boolean).join(', ')) : '<span class="mut">None yet</span>' },
         { h: 'Debrief rating', n: true, f: t => t.rating ? `${t.rating} of 5` : '' },
       ], roster, t => 'talent:' + t.id) : '<p class="mut">The event roster holds people’s details, so it is open to the four E-Board members.</p>');
   }
 
   // ---------- Calendar ----------
+  const evLi = (e, full) => `<li><button type="button" class="ev ${e.kind === 'Main' ? 'main' : ''} ${e.date < NOW ? 'past' : ''}" data-open="event:${e.id}"><span class="dt"><b>${e.date.getDate()}</b><span>${e.date.toLocaleDateString('en-US', { weekday: 'short' })}</span></span><span><b>${esc(e.name)}${full ? `, ${fdy(e.date)}` : ''}</b><span class="s mut">${esc(where(e))}</span><span class="s">${e.date < NOW ? `Held${e.guests.length ? ` · ${plural(e.guests.length, 'check-in')}` : ''}` : e.rsvp ? `${e.rsvp} RSVPs so far` : 'Upcoming'}${e.kind === 'Main' ? '' : ' · Community-run'}</span></span></button></li>`;
   function vCalendar() {
     const months = Array.from({ length: 12 }, (_, i) => i);
-    const ev = L.EVENTS.slice().sort((a, b) => a.date - b.date);
-    const main = mainEvents;
-    return head('Calendar', '2027: six main events two months apart, plus the events our leads run.') + why('calendar') +
-      figs([[`${main.filter(e => e.date < NOW).length} of 6`, 'main events held'], [String(L.EVENTS.filter(e => e.kind !== 'Main' && e.date < NOW).length), 'community-run events held'], [String(sum(L.EVENTS.map(e => e.guests.length))), 'check-ins this year'], [fd(E.e5.date), 'next main event: Growth night']]) +
-      `<div class="months">${months.map(mo => { const list = ev.filter(e => e.date.getMonth() === mo); return `<section class="month"><h3>${new Date(2027, mo, 1).toLocaleDateString('en-US', { month: 'long' })}</h3>${list.length ? `<ul class="evs">${list.map(e => `<li><button type="button" class="ev ${e.kind === 'Main' ? 'main' : ''} ${e.date < NOW ? 'past' : ''}" data-open="event:${e.id}"><span class="dt"><b>${e.date.getDate()}</b><span>${e.date.toLocaleDateString('en-US', { weekday: 'short' })}</span></span><span><b>${esc(e.name)}</b><span class="s mut">${esc(where(e))}</span><span class="s">${e.date < NOW ? `Held · ${plural(e.guests.length, 'check-in')}` : e.rsvp ? `${e.rsvp} RSVPs so far` : 'Upcoming'}${e.kind === 'Main' ? '' : ' · Community-run'}</span></span></button></li>`).join('')}</ul>` : '<p class="mut s">Nothing planned</p>'}</section>`; }).join('')}</div>`;
+    const all = L.EVENTS.slice().sort((a, b) => a.date - b.date), ev = all.filter(e => e.date.getFullYear() === YEAR), other = all.filter(e => e.date.getFullYear() !== YEAR), nx = nextEvent();
+    const main = mainEvents();
+    return head('Calendar', `${YEAR}: six main events two months apart, plus the events our leads run.`) + why('calendar') +
+      figs([[`${main.filter(e => e.date < NOW).length} of 6`, 'main events held'], [String(ev.filter(e => e.kind !== 'Main' && e.date < NOW).length), 'community-run events held'], [String(sum(ev.map(e => e.guests.length))), 'check-ins this year'], [nx ? fd(nx.date) : '—', nx ? `next ${nx.kind === 'Main' ? 'main ' : ''}event: ${nx.name}` : 'no upcoming event yet']]) +
+      `<div class="months">${months.map(mo => { const list = ev.filter(e => e.date.getMonth() === mo); return `<section class="month"><h3>${new Date(YEAR, mo, 1).toLocaleDateString('en-US', { month: 'long' })}</h3>${list.length ? `<ul class="evs">${list.map(e => evLi(e)).join('')}</ul>` : '<p class="mut s">Nothing planned</p>'}</section>`; }).join('')}</div>`
+      + (other.length ? `<h2>Other years</h2><ul class="evs">${other.map(e => evLi(e, true)).join('')}</ul>` : '');
   }
 
   // ---------- Projects ----------
@@ -2271,9 +2290,9 @@
     return `<button type="button" class="proj-row ${toneClass(v.tone)}" data-act="popenpj|${pj.id}" aria-label="Open ${esc(pj.name)}, ${esc(v.closed ? 'done' : v.label)}"><span class="proj-row-main"><span class="proj-row-top"><span class="proj-name">${esc(pj.name)}</span>${toneBadge(v.tone, v.closed ? 'Done' : v.label)}</span><span class="proj-sub">${esc(sub)}</span>${!v.closed && isRisky(v.tone) && v.reason ? `<span class="proj-why">${esc(v.reason)}</span>` : ''}</span><span class="proj-meta"><span class="proj-meta-top"><span>Due ${esc(fd(pj.end))}</span><span class="proj-pct">${pct}%</span></span><span class="proj-bar"><i style="width:${pct}%"></i></span></span>${lu('chev')}</button>`;
   }
   function roadmap(list) {
-    const a = new Date(2026, 10, 1), b = new Date(2028, 0, 1), span = diff(a, b);
+    const a = new Date(YEAR - 1, 10, 1), b = new Date(YEAR + 1, 0, 1), span = diff(a, b);
     const x = d => Math.max(0, Math.min(100, diff(a, d) / span * 100));
-    const months = Array.from({ length: 14 }, (_, i) => new Date(2026, 10 + i, 1));
+    const months = Array.from({ length: 14 }, (_, i) => new Date(YEAR - 1, 10 + i, 1));
     const grid = months.map(d => `<u${d.getMonth() === 0 ? ' class="y"' : ''} style="left:${x(d).toFixed(2)}%"></u>`).join('');
     const nx = x(NOW).toFixed(2);
     const rows = list.map(pj => {
@@ -2281,7 +2300,7 @@
       const ev = pj.kind === 'Event' ? E[pj.event] : null, n = Math.min(v.total, 12), dn = v.total ? Math.round(v.done / v.total * n) : 0;
       return `<button type="button" class="road-r" data-act="popenpj|${pj.id}" aria-label="${esc(`Open ${pj.name}: ${v.closed ? 'done' : v.label}, ${pct}% of tasks done`)}"><span class="road-l"><b>${esc(pj.name)}</b><small>${esc(ev ? `Event ${fd(ev.date)}` : 'Standing')} · ${v.done===v.total?"Complete":projectClock(diff(NOW,pj.end))}</small></span><span class="road-t">${grid}<span class="rb ${toneClass(v.tone)}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%">${Array.from({ length: n }, (_, k) => `<i${k < dn ? ' class="is-done"' : ''}></i>`).join('')}</span>${ev ? `<em style="left:${x(ev.date).toFixed(2)}%" title="Event night ${esc(fd(ev.date))}"></em>` : ''}<i class="now" style="left:${nx}%"></i></span><span class="road-s">${toneBadge(v.tone, v.closed ? 'Done' : v.label)}</span></button>`;
     }).join('');
-    return `<section class="road pp-scope" aria-label="Roadmap of every project"><div class="road-h"><h2>Roadmap<span class="pp-period">.</span></h2><p>Every project from November 2026 to December 2027, in the same colours as its timeline. Pick one to open it.</p></div>
+    return `<section class="road pp-scope" aria-label="Roadmap of every project"><div class="road-h"><h2>Roadmap<span class="pp-period">.</span></h2><p>Every project from November ${YEAR - 1} to December ${YEAR}, in the same colours as its timeline. Pick one to open it.</p></div>
       <div class="road-w"><div class="road-in"><div class="road-ax" aria-hidden="true"><span>Project</span><span class="road-m">${months.map(d => `<span style="left:${x(d).toFixed(2)}%">${esc(d.toLocaleDateString('en-US', { month: 'short' }))}</span>`).join('')}${months.filter((d, i) => i === 0 || d.getMonth() === 0).map(d => `<span class="yr" style="left:${x(d).toFixed(2)}%">${d.getFullYear()}</span>`).join('')}<span class="nowl" style="left:${nx}%">TODAY</span></span><span class="road-hl">Status</span></div>${rows}</div></div>
       <div class="road-k">${['on_track', 'attention', 'action', 'upcoming', 'complete'].map(k => `<span class="${toneClass(k)}"><i class="pp-dot" aria-hidden="true"></i>${TONE_LABEL[k]}</span>`).join('')}<span><em></em>Event night</span><span><u></u>Today</span><span>Segments fill as tasks are done</span></div></section>`;
   }
@@ -2387,7 +2406,7 @@
     const m = new Map();
     const get = id => { if (!m.has(id)) m.set(id, { id, past: [], next: [] }); return m.get(id); };
     L.pastRoles.forEach(r => r.people.forEach(id => get(id).past.push(r)));
-    L.shifts.forEach(r => r.people.forEach(id => get(id).next.push(r)));
+    L.shifts.filter(r => E[r.event]?.date >= NOW).forEach(r => r.people.forEach(id => get(id).next.push(r)));
     return [...m.values()].map(v => {
       v.next.sort((a, b) => E[a.event].date - E[b.event].date);
       v.showed = v.past.filter(r => !r.noShow.includes(v.id)).length;
@@ -2423,7 +2442,7 @@
     const size = 25, pages = Math.max(1, Math.ceil(rows.length / size));
     if (s.page > pages - 1) s.page = pages - 1;
     const opts = [['', 'Any event or none']].concat(evs.map(ev => [ev.id, `${ev.name}, ${fd(ev.date)}`]), [['none', 'No upcoming shift']]).map(([v, t]) => `<option value="${esc(v)}"${s.who === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
-    out += `<h2>Volunteers</h2><p class="mut">${vols.length} people have signed up for a shift in 2027. Each row shows their next shift and their record across events.</p>
+    out += `<h2>Volunteers</h2><p class="mut">${vols.length} people have signed up for a shift. Each row shows their next shift and their record across events.</p>
       <div class="fbar"><div class="fi grow"><label for="shifts-q">Search</label><input id="shifts-q" type="search" data-fi="shifts|q" value="${esc(s.q)}" placeholder="Volunteer name" autocomplete="off"></div><div class="fi"><label for="shifts-who">Signed up for</label><select id="shifts-who" data-fi="shifts|who">${opts}</select></div></div>` +
       tbl([
         { h: 'Volunteer', f: v => `<b>${esc(P[v.id].name)}</b><small>${esc(P[v.id].stage)}</small>` },
@@ -2444,14 +2463,16 @@
   }
 
   // ---------- Budgets ----------
+  const budgetOf = id => L.budgets[id] || { planned: L.BUDGET_LINES.map(() => 0), actual: L.BUDGET_LINES.map(() => 0) };
   function vBudgets() {
     const s = st.budgets;
-    const rows = mainEvents.map(e => { const b = L.budgets[e.id]; return { e, pl: sum(b.planned), ac: sum(b.actual), sp: sum(L.deals.filter(d => d.event === e.id && d.stage !== 'Asked').map(d => d.amount)) }; });
-    const sel = rows.find(r => r.e.id === s.event) || rows[4];
-    const b = L.budgets[sel.e.id];
+    const rows = mainEvents().map(e => { const b = budgetOf(e.id); return { e, pl: sum(b.planned), ac: sum(b.actual), sp: sum(L.deals.filter(d => d.event === e.id && d.stage !== 'Asked').map(d => d.amount)) }; });
+    const sel = rows.find(r => r.e.id === s.event) || rows[L.sample ? 4 : 0];
+    if (!sel) return head('Budgets', 'What each main event was planned to cost, what it cost, and the sponsor money tied to it.') + why('budgets') + '<p>Budgets belong to main events. Add a main event to start its budget. <button type="button" class="lk" data-act="new|event">Add an event</button></p>';
+    const b = budgetOf(sel.e.id), heldN = rows.filter(r => r.e.date < NOW).length;
     const tp = sum(rows.map(r => r.pl)), ta = sum(rows.filter(r => r.e.date < NOW).map(r => r.ac));
     return head('Budgets', 'What each event was planned to cost, what it cost, and the sponsor money tied to it. Amaru holds the money for now.') + why('budgets') +
-      figs([[money(tp), 'planned across six main events'], [money(ta), 'spent on the four held so far'], [money(sum(rows.filter(r => r.e.date < NOW).map(r => r.pl)) - ta), 'under plan on those four']]) +
+      figs([[money(tp), `planned across ${plural(rows.length, 'main event')}`], [money(ta), `spent on the ${heldN} held so far`], [money(sum(rows.filter(r => r.e.date < NOW).map(r => r.pl)) - ta), `under plan on those ${heldN}`]]) +
       tbl([
         { h: 'Event', f: r => `<b>${esc(r.e.name)}</b><small>${r.e.date < NOW ? 'Held ' + fd(r.e.date) : 'Upcoming ' + fd(r.e.date)}</small>` },
         { h: 'Planned', n: true, f: r => money(r.pl) },
@@ -2526,8 +2547,8 @@
     const sent = sum(S.map(s => s.sent)), resp = sum(S.map(s => s.responses));
     const avg = sum(S.map(s => s.avg * s.responses)) / resp;
     const acked = L.tellus.filter(f => f.ack), ansd = L.tellus.filter(f => f.ans);
-    return head('Feedback', 'The survey in every thank-you email, and the Tell us form on our site, complaints about the E-Board included.') + why('feedback') +
-      figs([[pct(resp, sent) + '%', 'of guests answered the survey'], [avg.toFixed(1) + ' of 5', 'average rating across four events'], [pct(acked.filter(f => diff(f.on, f.ack) <= 3).length, acked.length) + '%', 'of Tell us notes acknowledged within 3 days'], [pct(ansd.filter(f => diff(f.on, f.ans) <= 14).length, ansd.length) + '%', 'answered within 2 weeks']]) +
+    return head('Feedback', 'The survey in every thank-you email, and the Tell us form on our site, complaints'+(L.sample?' about the E-Board included.':' included.')) + why('feedback') +
+      figs([[pct(resp, sent) + '%', 'of guests answered the survey'], [resp ? avg.toFixed(1) + ' of 5' : '—', `average rating across ${plural(S.length, 'event')}`], [pct(acked.filter(f => diff(f.on, f.ack) <= 3).length, acked.length) + '%', 'of Tell us notes acknowledged within 3 days'], [pct(ansd.filter(f => diff(f.on, f.ans) <= 14).length, ansd.length) + '%', 'answered within 2 weeks']]) +
       `<h2>Event surveys</h2>` +
       tbl([
         { h: 'Event', f: s => `<b>${esc(E[s.event].name)}</b><small>${fd(E[s.event].date)}</small>` },
@@ -2548,7 +2569,7 @@
         { h: 'Acknowledged', f: f => f.ack ? `${fd(f.ack)}<small>${plural(diff(f.on, f.ack), 'day')}</small>` : `<span class="mut">${esc(dueText(add(f.on, 3)))}</span>` },
         { h: 'Answered', f: f => f.ans ? `${fd(f.ans)}<small>${plural(diff(f.on, f.ans), 'day')}</small>` : '' },
       ], L.tellus.slice().sort((a, b) => b.on - a.on)) +
-      `<h2>You said, we did</h2><p class="mut">This list goes into the yearly report.</p><ul class="said">${L.yousaid.map(([a, b, c]) => `<li><span><b>${esc(a)}</b><span class="s mut">${esc(b)}</span></span><span>${esc(c)}</span></li>`).join('')}</ul>`;
+      (!L.yousaid.length ? '' : `<h2>You said, we did</h2><p class="mut">This list goes into the yearly report.</p><ul class="said">${L.yousaid.map(([a, b, c]) => `<li><span><b>${esc(a)}</b><span class="s mut">${esc(b)}</span></span><span>${esc(c)}</span></li>`).join('')}</ul>`);
   }
 
   // ---------- Website inbox ----------
@@ -2557,7 +2578,7 @@
     const rows = L.inbox.filter(x => !s.form || x.form === s.form);
     const rep = L.inbox.filter(x => x.replied), hrs = rep.map(x => (x.replied - x.at) / 36e5);
     return head('Website inbox', 'Every form on our public site lands here as a person and a follow-up with an owner.') + why('inbox') +
-      figs([[String(L.inbox.length), 'submissions in the last three weeks'], [plural(Math.round(median(hrs)), 'hour'), 'median to our first reply'], [pct(hrs.filter(h => h <= 72).length, hrs.length) + '%', 'answered within 3 days'], [String(L.inbox.filter(x => !x.replied).length), 'waiting on a first reply']]) +
+      figs([[String(L.inbox.length), L.sample ? 'submissions in the last three weeks' : 'submissions'], [plural(Math.round(median(hrs)), 'hour'), 'median to our first reply'], [pct(hrs.filter(h => h <= 72).length, hrs.length) + '%', 'answered within 3 days'], [String(L.inbox.filter(x => !x.replied).length), 'waiting on a first reply']]) +
       chips('inbox', 'form', [['', 'All forms']].concat(L.FORMS.map(f => [f.id, f.name])), 'Filter by form') +
       tbl([
         { h: 'Received', f: x => `${esc(fd(x.at))}<small>${esc(ftime(x.at))}</small>` },
@@ -2631,7 +2652,7 @@
     const open = L.calls.filter(c => c.status === 'Open' || c.status === 'Reviewing');
     const tabs = [['updates', 'Get updates'], ['group', 'Bring your group in'], ['partner', 'Partner with us'], ['share', 'Share an event or resource']];
     const applyCall = open.find(c => c.id === s.apply);
-    return head('Public site', 'What visitors see. Send any form and it lands in the workspace with an owner and a due date.') + `
+    return head(navTitle('site'), L.sample ? 'What visitors see. Send any form and it lands in the workspace with an owner and a due date.' : 'Enter a form that came in another way, such as a row from the forms spreadsheet, and it gets an owner and a due date. The public site does not send here yet.') + `
       <div class="frame"><div class="frame-bar"><span class="url">latinosintechcollective.com</span></div><div class="pub">
         <header class="pub-h"><span class="brand">${TILE}<b>Latinos in Tech Collective</b></span><nav aria-label="Public site sections">${[['pub-sess', 'Sessions'], ['pub-talent', 'Calls for event talent'], ['pub-join', 'Join'], ['pub-tell', 'Tell us']].map(([id, t]) => `<button type="button" class="lk" data-act="scroll|${id}">${t}</button>`).join('')}</nav></header>
         <section class="pub-hero"><h2>We are the hub for Latinos in tech</h2><p>We connect all: professional groups, ERGs, founder networks, student chapters, investors, executives and public officials. Across and up. Starting in Boston.</p></section>
@@ -2640,7 +2661,7 @@
         ${open.some(c=>!eventOpening(c))?`<h3>Project opportunities</h3><div class="calls">${open.filter(c=>!eventOpening(c)).map(c=>callCard(c,true)).join('')}</div>`:''}
           ${applyCall ? `<form class="form apply" data-pub="talent" data-call="${applyCall.id}"><h4 class="full">Apply: ${esc(applyCall.tag)} for ${esc(callFor(applyCall))}</h4>${field('ap-name', 'Name or business', inp('ap-name', 'text', true, 'autocomplete="name"'))}${field('ap-email', 'Email', inp('ap-email', 'email', true, 'autocomplete="email"'))}${field('ap-link', 'Link to your work', inp('ap-link', 'url', false, 'placeholder="https://"'))}${field('ap-rate', 'Your rate', inp('ap-rate', 'text', false))}<label class="check full"><input id="ap-latino" type="checkbox"> Latino-owned or Latino-led (optional, self-reported)</label><div class="full"><button type="submit" class="btn solid">Send application</button> <button type="button" class="lk" data-act="apply|">Cancel</button></div></form>` : ''}</section>
         <section id="pub-join"><h3>Join</h3><div class="tabs" role="group" aria-label="Choose a form">${tabs.map(([k, t]) => `<button type="button" class="chip" data-f="site|form|${k}" aria-pressed="${s.form === k}">${t}</button>`).join('')}</div>${joinForm(s.form)}</section>
-        <section id="pub-tell"><h3>Tell us</h3><p class="mut">Feedback, ideas and complaints, including about the E-Board. We acknowledge within 3 days and answer within 2 weeks.</p>
+        <section id="pub-tell"><h3>Tell us</h3><p class="mut">Feedback, ideas and complaints${L.sample ? ', including about the E-Board' : ''}. We acknowledge within 3 days and answer within 2 weeks.</p>
           <form class="form" data-pub="tellus">${field('t-kind', 'This is', sel('t-kind', ['Feedback', 'An idea', 'A complaint']))}${field('t-about', 'About', sel('t-about', ['An event', 'The website', 'An E-Board member', 'Something else']))}${field('t-msg', 'What happened, or what would you change', '<textarea id="t-msg" required></textarea>', true)}<label class="check full"><input id="t-anon" type="checkbox"> Send it anonymously</label>${field('t-name', 'Name, optional', inp('t-name', 'text', false, 'autocomplete="name"'))}${field('t-email', 'Email, optional', inp('t-email', 'email', false, 'autocomplete="email"'))}<div class="full"><button type="submit" class="btn solid">Send</button></div></form></section>
       </div></div>`;
   }
@@ -2649,27 +2670,29 @@
     const hit = e && L.people.find(p => p.email === e);
     if (hit) return { p: hit, isNew: false };
     const parts = name.trim().split(/\s+/);
-    const p = Object.assign({ id: 'p' + (L.people.length + 1), first: parts[0] || 'New', last: parts.slice(1).join(' '), name: name.trim() || 'New contact', email: e || 'no email given', cats: [], bring: null, industry: null, org: null, owner: 'rob', found: 'Our website', profile: false, formOnly: true, checkins: [], y2026: 0, ci: 0, joined: NOW, lastSeen: null, stage: 'Contact', tier: null, upd: false, intro: false, photo: false }, extra || {});
+    const p = Object.assign({ id: L.newId('p'), first: parts[0] || 'New', last: parts.slice(1).join(' '), name: name.trim() || 'New contact', email: e || 'no email given', cats: [], bring: null, industry: null, org: null, owner: 'rob', found: 'Our website', profile: false, formOnly: true, checkins: [], y2026: 0, ci: 0, joined: NOW, lastSeen: null, stage: 'Contact', tier: null, upd: false, intro: false, photo: false }, extra || {});
     L.people.push(p); P[p.id] = p;
     return { p, isNew: true };
   }
+  const BOARD_NOTE = 'All four E-Board members can read everything here, so a note about one of us would not be private. Share it with the other three directly.';
   function submitPublic(form) {
     const kind = form.dataset.pub;
+    if (!L.sample && kind === 'tellus' && form.querySelector('#t-about').value === 'An E-Board member') { toast(BOARD_NOTE); return; }
     const v = id => { const el = form.querySelector('#' + id); return el ? (el.type === 'checkbox' ? el.checked : el.value.trim()) : ''; };
     const made = [];
     let p = null, isNew = false, owner, dueOn = add(NOW, 3), extraMsg = '', goTo = null;
-    const at = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 10, 5);
+    const at = L.sample ? new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 10, 5) : new Date();
     if (kind === 'updates') { ({ p, isNew } = personFor(v('u-name'), v('u-email'), { cats: [v('u-desc')], org: v('u-org') || null, upd:true })); owner = 'arturo'; if (/Volunteering|All/.test(v('u-int'))) { const c = { pid: p.id, step: 'Introductory one-on-one', offered: NOW, welcomed: null, poc: 'arturo', score: ["Haven't seen", "Haven't seen", "Haven't seen", "Haven't seen", "Haven't seen"], next: 'Send the one-on-one invite', nextOn: add(NOW, 3), notYet: false, cameBack: false, wants: ['Something else'], when: '', note: '', firstTask: null, firstOn: null, aim: '', roleTest: null, roleOn: null, oneOnOne: null }; L.pathway.push(c); made.push([L.pathway, c]); extraMsg = ' They offered to volunteer, so they start the leader pathway with an introductory one-on-one.'; } }
-    else if (kind === 'group') { ({ p, isNew } = personFor(v('g-name'), v('g-email'), { cats: ['Group leader'], org: v('g-group') })); owner = 'brian'; dueOn = add(NOW, ((7 - NOW.getDay()) % 7) || 7); const o = { id: 'o' + (L.orgs.length + 1), name: v('g-group'), type: v('g-type') === 'Employee resource group' ? 'ERG' : v('g-type'), contact: p.id, owner: 'brian', ask: 'Join the directory', answer: 'Asked through the website', next: 'Intro call and written consent', nextOn: dueOn, askedOn: NOW, since: NOW, dir: 'Asked for written consent', listed: false }; L.orgs.push(o); O[o.id] = o; made.push([L.orgs, o]); extraMsg = ' The group is in Partners and groups, waiting on written consent before it goes in the directory.'; }
+    else if (kind === 'group') { ({ p, isNew } = personFor(v('g-name'), v('g-email'), { cats: ['Group leader'], org: v('g-group') })); owner = 'brian'; dueOn = add(NOW, ((7 - NOW.getDay()) % 7) || 7); const o = { id: L.newId('o'), name: v('g-group'), type: v('g-type') === 'Employee resource group' ? 'ERG' : v('g-type'), contact: p.id, owner: 'brian', ask: 'Join the directory', answer: 'Asked through the website', next: 'Intro call and written consent', nextOn: dueOn, askedOn: NOW, since: NOW, dir: 'Asked for written consent', listed: false }; L.orgs.push(o); O[o.id] = o; made.push([L.orgs, o]); extraMsg = ' The group is in Partners and groups, waiting on written consent before it goes in the directory.'; }
     else if (kind === 'partner') { ({ p, isNew } = personFor(v('pa-name'), v('pa-email'), { org: v('pa-org') })); owner = 'maria'; }
     else if (kind === 'share') { ({ p, isNew } = personFor(v('sh-name'), v('sh-email'))); owner = 'rob'; dueOn = add(NOW, ((7 - NOW.getDay()) % 7) || 7); }
     else if (kind === 'talent') {
       const c = L.calls.find(x => x.id === form.dataset.call), link = bare(v('ap-link'));
-      owner = c.event ? E[c.event].pair[0] : 'maria';
+      owner = (c.event && E[c.event].pair?.[0]) || 'maria';
       ({ p, isNew } = personFor(v('ap-name'), v('ap-email'), { owner }));
       let t = L.talent.find(x => x.pid === p.id);
       if (t) { const prev = { tags: t.tags, samples: t.samples }; if (!t.tags.includes(c.tag)) t.tags = t.tags.concat(c.tag); if (link && !t.samples) t.samples = link; made.push(['fields', t, prev]); }
-      else { t = { id: 'tl' + (L.talent.length + 1), pid: p.id, name: p.name, kind: 'Person', tags: [c.tag], rate: v('ap-rate') || 'Not given', latino: v('ap-latino') ? 'Yes' : 'Not answered', gigs: [], rating: null, owner, samples: link, via: 'From their application', on: NOW, w9: c.pay === 'Volunteer' ? 'Not needed' : 'Not yet', coi: ['DJ', 'Performer', 'Wellness instructor or run lead', 'Caterer or food vendor'].includes(c.tag) ? 'Not yet' : 'Not needed', notes: {} }; L.talent.push(t); made.push([L.talent, t]); }
+      else { t = { id: L.newId('tl'), pid: p.id, name: p.name, kind: 'Person', tags: [c.tag], rate: v('ap-rate') || 'Not given', latino: v('ap-latino') ? 'Yes' : 'Not answered', gigs: [], rating: null, owner, samples: link, via: 'From their application', on: NOW, w9: c.pay === 'Volunteer' ? 'Not needed' : 'Not yet', coi: ['DJ', 'Performer', 'Wellness instructor or run lead', 'Caterer or food vendor'].includes(c.tag) ? 'Not yet' : 'Not needed', notes: {} }; L.talent.push(t); made.push([L.talent, t]); }
       if (!c.applicants.includes(t.id)) { c.apps++; c.applicants.push(t.id); made.push(['apps', c, t.id]); }
       st.site.apply = ''; goTo = ['open:talent:' + t.id, 'Open their record'];
       extraMsg = ` The application is on the ${lc(c.tag)} call, and it is on their talent record.`;
@@ -2678,14 +2701,14 @@
       const anon = v('t-anon'), about = v('t-about'), kindT = v('t-kind').replace(/^(An|A) /, '');
       if (!anon && (v('t-name') || v('t-email'))) ({ p, isNew } = personFor(v('t-name') || 'New contact', v('t-email')));
       owner = about === 'An E-Board member' ? 'other3' : 'rob';
-      const f = { id: 'f' + (L.tellus.length + 1), on: NOW, kind: kindT[0].toUpperCase() + kindT.slice(1), about, text: about === 'An E-Board member' ? null : v('t-msg'), owner, status: 'New', ack: null, ans: null, anon: !p, pid: p ? p.id : null };
+      const f = { id: L.newId('f'), on: NOW, kind: kindT[0].toUpperCase() + kindT.slice(1), about, text: about === 'An E-Board member' ? null : v('t-msg'), owner, status: 'New', ack: null, ans: null, anon: !p, pid: p ? p.id : null };
       L.tellus.push(f); made.push([L.tellus, f]);
       extraMsg = about === 'An E-Board member' ? ' It goes to the other three, and the person it names cannot see it.' : ' It is on the Feedback page.';
     }
     if (p && isNew) made.push([L.people, p]);
-    const x = { id: 'n' + (L.inbox.length + 1), form: kind, pid: p ? p.id : null, at, due: dueOn, owner: owner === 'other3' ? 'rob' : owner, replied: null, status: 'New', group: kind === 'group' ? v('g-group') : null };
+    const x = { id: L.newId('n'), form: kind, pid: p ? p.id : null, at, due: dueOn, owner: owner === 'other3' ? 'rob' : owner, replied: null, status: 'New', group: kind === 'group' ? v('g-group') : null };
     L.inbox.unshift(x); made.push([L.inbox, x]);
-    const a = { id: 'a' + (L.actions.length + 1), text: `${FORM[kind].follow}${p ? ': ' + p.name : ''}`, owners: [owner === 'other3' ? 'maria' : owner], raised: NOW, due: dueOn, status: 'Open', ref: p && kind!=='tellus' ? p.id : 'inbox', source: 'Website form', done: null };
+    const a = { id: L.newId('a'), text: `${FORM[kind].follow}${p ? ': ' + p.name : ''}`, owners: [owner === 'other3' ? 'maria' : owner], raised: NOW, due: dueOn, status: 'Open', ref: p && kind!=='tellus' ? p.id : 'inbox', source: 'Website form', done: null };
     L.actions.unshift(a); made.push([L.actions, a]);
     form.reset();
     const msg = `${p ? (isNew ? `${p.name} is in People as a Contact` : `Matched ${p.name} by email`) : 'Filed without a name'}, and ${owner === 'other3' ? 'the other three have' : who(owner) + ' has'} a follow-up ${dueLow(dueOn)}.${extraMsg}`;
@@ -2747,7 +2770,7 @@
   const ORG_TYPES = ['Community group', 'Student chapter', 'ERG', 'Company', 'Investor', 'Public agency', 'Media', 'Local business', 'Vendor'];
   const findPerson = s => { const q = normalize(s); if (!q) return null; const hits=L.people.filter(p => normalize(p.name) === q || normalize(p.email) === q); return hits.length === 1 ? hits[0] : null; };
   const boardOpts = () => L.BOARD.map(b => [b.id, b.first]);
-  const taskOwners = () => role === 'lead' ? [[LUCIA, P[LUCIA].name]].concat(E.e5.pair.map(k => [k, who(k)])) : boardOpts().concat([...new Set(mainEvents.filter(e => e.lead).map(e => e.lead))].map(id => [id, P[id].name]));
+  const taskOwners = () => role === 'lead' ? [[LUCIA, P[LUCIA].name]].concat(E.e5.pair.map(k => [k, who(k)])) : boardOpts().concat([...new Set(mainEvents().filter(e => e.lead).map(e => e.lead))].map(id => [id, P[id].name]));
   const depOpts = pj => pj.phases.flatMap(ph => ph.tasks.map(id => TK[id])).map(t => [t.id, (t.status === 'done' ? 'Done: ' : '') + t.title]);
   const DL = {
     'dl-connectors': () => L.BOARD.concat(L.people).map(p=>'<option value="'+esc(p.name)+'"></option>').join(''),
@@ -2801,7 +2824,7 @@
         if (v.kind === 'A business') {
           if (L.talent.some(t => t.kind === 'Business' && t.name.toLowerCase() === v.name.toLowerCase())) return { err: `${v.name} is already on the event roster.` };
           const cp = findPerson(v.contact), org = L.orgs.find(o => o.name.toLowerCase() === v.name.toLowerCase());
-          const t = Object.assign({ id: 'tl' + (L.talent.length + 1), name: v.name, kind: 'Business', oid: org ? org.id : null, contact: v.contact ? [cp ? cp.name : v.contact, ''] : null, contactPid: cp ? cp.id : null, email: v.email.toLowerCase() }, prof, reach);
+          const t = Object.assign({ id: L.newId('tl'), name: v.name, kind: 'Business', oid: org ? org.id : null, contact: v.contact ? [cp ? cp.name : v.contact, ''] : null, contactPid: cp ? cp.id : null, email: v.email.toLowerCase() }, prof, reach);
           L.talent.push(t); made.push([L.talent, t]);
           return { msg: `${t.name} is on the event roster as a business, with ${who(v.owner)} as owner.`, undo: () => undoMade(made), go: ['open:talent:' + t.id, 'Open the record'], what: `Event talent: ${t.name}` };
         }
@@ -2812,7 +2835,7 @@
           ({ p, isNew } = personFor(v.name, v.email, Object.assign({ owner: v.owner, found: 'In person', formOnly: false }, reach)));
           made.push([L.people, p]);
         } else fillIn(p, reach, made);
-        const t = Object.assign({ id: 'tl' + (L.talent.length + 1), pid: p.id, name: p.name, kind: 'Person' }, prof);
+        const t = Object.assign({ id: L.newId('tl'), pid: p.id, name: p.name, kind: 'Person' }, prof);
         L.talent.push(t); made.push([L.talent, t]);
         return { msg: `${p.name} is on the event roster${isNew ? ', and in People as a Contact' : ''}, with ${who(v.owner)} as owner.`, undo: () => undoMade(made), go: ['open:talent:' + t.id, 'Open the record'], what: `Event talent: ${p.name}` };
       },
@@ -2888,7 +2911,7 @@
         if(new Set([a.id,b.id,via.id]).size!==3)return {err:'The requester, connector and person they want to meet must be different people.'};
         const dup=L.intros.find(i=>i.from===a.id && i.to===b.id && i.via===via.id && i.stage!=='Not a fit');
         if(dup)return {err:'This request already exists through '+via.name+'. Open it from the map to record a follow-up.'};
-        const d=toDate(v.date),i={id:'i'+(L.intros.length+1),from:a.id,to:b.id,via:via.id,dir:v.dir,stage:v.stage,asked:d,
+        const d=toDate(v.date),i={id:L.newId('i'),from:a.id,to:b.id,via:via.id,dir:v.dir,stage:v.stage,asked:d,
           offered:v.stage==='Offered'?d:null,introduced:['Met','Introduced'].includes(v.stage)?d:null,met:v.stage==='Met'?d:null,
           closed:null,outcome:'',thanked:false,note:(v.note||'Logged by hand').replace(/\.+$/,'')};
         i.atCompany=companyAtEntry([i.from,i.to,i.via]);L.intros.push(i);
@@ -2914,7 +2937,7 @@
         if (ORGN[v.name]) return { err: `${v.name} is already in Partners and groups.` };
         const p = findPerson(v.contact); if (!p) return { err: 'Pick the main contact from People. Add them as a person first if they are new.' };
         const grp = ['Community group', 'Student chapter', 'ERG'].includes(v.type);
-        const o = { id: 'o' + (L.orgs.length + 1), name: v.name, type: v.type, contact: p.id, owner: v.owner, ask: v.ask || 'An intro call', answer: 'Waiting', askedOn: NOW, next: v.next, nextOn: toDate(v.nextOn) || add(NOW, 7), since: NOW, dir: grp ? 'Asked for written consent' : null, listed: false };
+        const o = { id: L.newId('o'), name: v.name, type: v.type, contact: p.id, owner: v.owner, ask: v.ask || 'An intro call', answer: 'Waiting', askedOn: NOW, next: v.next, nextOn: toDate(v.nextOn) || add(NOW, 7), since: NOW, dir: grp ? 'Asked for written consent' : null, listed: false };
         L.orgs.push(o); O[o.id] = o; ORGN[o.name] = o;
         return { msg: `${o.name} is in Partners and groups${grp ? ', waiting on written consent before it goes in the directory' : ''}.`, undo: () => { L.orgs.splice(L.orgs.indexOf(o), 1); delete O[o.id]; delete ORGN[o.name]; }, go: ['open:org:' + o.id, 'Open it'], what: `Organization: ${o.name}` };
       },
@@ -2925,14 +2948,14 @@
       fields: () => [
         { k: 'org', l: 'Organization', list: 'dl-orgs', req: true },
         { k: 'pkg', l: 'Package', t: 'select', o: L.PACKAGES.map(k => [k.id, `${k.name}, ${money(k.amount)}`]), req: true },
-        { k: 'event', l: 'For', t: 'select', o: [['', 'The whole year']].concat(mainEvents.filter(e => e.date >= NOW).map(e => [e.id, e.name])), ph: false },
+        { k: 'event', l: 'For', t: 'select', o: [['', 'The whole year']].concat(mainEvents().filter(e => e.date >= NOW).map(e => [e.id, e.name])), ph: false },
         { k: 'stage', l: 'Stage', t: 'select', o: ['Asked', 'Pledged', 'Received'], v: 'Asked', ph: false },
         { k: 'answerBy', l: 'Answer due', t: 'date', v: iso(add(NOW, 21)), hint: 'For an ask that is still open.' },
         { k: 'owner', l: 'Owner', t: 'select', o: boardOpts(), req: true },
       ],
       save(v) {
         const k = L.PACKAGES.find(x => x.id === v.pkg), o = ORGN[v.org];
-        const d = { id: 'd' + (L.deals.length + 1), org: v.org, oid: o ? o.id : null, pkg: v.pkg, event: v.event || null, stage: v.stage, amount: k.amount, owner: v.owner, askedOn: NOW, answerBy: v.stage === 'Asked' ? toDate(v.answerBy) || add(NOW, 21) : null, pledged: v.stage !== 'Asked' ? NOW : null, received: v.stage === 'Received' ? NOW : null, note: '' };
+        const d = { id: L.newId('d'), org: v.org, oid: o ? o.id : null, pkg: v.pkg, event: v.event || null, stage: v.stage, amount: k.amount, owner: v.owner, askedOn: NOW, answerBy: v.stage === 'Asked' ? toDate(v.answerBy) || add(NOW, 21) : null, pledged: v.stage !== 'Asked' ? NOW : null, received: v.stage === 'Received' ? NOW : null, note: '' };
         L.deals.push(d);
         return { msg: `${v.org}: the ${lc(k.name)} package, ${money(k.amount)}, ${lc(v.stage)}.`, undo: () => { L.deals.splice(L.deals.indexOf(d), 1); }, go: ['open:deal:' + d.id, 'Open it'], what: `Sponsorship: ${v.org}` };
       },
@@ -2956,14 +2979,14 @@
         { k: 'book', l: 'How to book' },
       ],
       save(v) {
-        const x = Object.assign({}, L.VENUES[0], { id: 'v' + (L.VENUES.length + 1), name: v.name, area: v.area, town: v.town, hood: v.area === v.town ? '' : v.area, nights: [], type: v.type, kind: v.kind, cap: Number(v.cap) || 0, step: v.step, contact: v.contact, role: v.role || 'Contact', email: v.email || 'Not given yet', phone: v.phone || 'Not given yet', short: v.short, fee: v.short, deposit: 'Not given yet', included: 'Not given yet', quoted: NOW, book: v.book || 'Not given yet', latino: 'Not answered', fit: 'Added by hand. Add notes after the first visit.', next: v.step === 'Yes' ? 'Visit and confirm the details' : 'Check step-free access before we book', nextOn: add(NOW, 14) });
+        const x = Object.assign({}, { id: L.newId('v'), name: v.name, area: v.area, town: v.town, hood: v.area === v.town ? '' : v.area, nights: [], type: v.type, kind: v.kind, cap: Number(v.cap) || 0, step: v.step, contact: v.contact, role: v.role || 'Contact', email: v.email || 'Not given yet', phone: v.phone || 'Not given yet', short: v.short, fee: v.short, deposit: 'Not given yet', included: 'Not given yet', quoted: NOW, book: v.book || 'Not given yet', latino: 'Not answered', fit: 'Added by hand. Add notes after the first visit.', next: v.step === 'Yes' ? 'Visit and confirm the details' : 'Check step-free access before we book', nextOn: add(NOW, 14) });
         L.VENUES.push(x); V[x.id] = x;
         return { msg: `${x.name} is in Venues, with ${x.contact} as the primary contact.`, undo: () => { L.VENUES.splice(L.VENUES.indexOf(x), 1); delete V[x.id]; }, go: ['open:venue:' + x.id, 'Open it'], what: `Venue: ${x.name}` };
       },
     },
     call: {
       title: 'Post a call for event talent', kick: 'Event talent',
-      note: 'Open calls show on the public site, tagged by event role, until the deadline.',
+      note: L.sample ? 'Open calls show on the public site, tagged by event role, until the deadline.' : 'This tracks the call and who applied. Post it on the public site yourself.',
       fields: () => [
         { k: 'tag', l: 'Event role', t: 'select', o: L.TAGS, req: true },
         { k: 'event', l: 'For', t: 'select', o: [['', 'Any LiTC event']].concat(L.EVENTS.filter(e => e.date >= NOW).sort((a, b) => a.date - b.date).map(e => [e.id, `${e.name}, ${fd(e.date)}`])), ph: false },
@@ -2973,9 +2996,9 @@
         { k: 'deadline', l: 'Apply by', t: 'date', v: iso(add(NOW, 14)) },
       ],
       save(v) {
-        const c = { id: 'k' + (L.calls.length + 1), tag: v.tag, event: v.event || null, project: 'Any LiTC event', pay: v.pay, budget: Number(v.budget) || 0, need: Math.max(1, Number(v.need) || 1), booked: 0, apps: 0, applicants: [], deadline: toDate(v.deadline), status: 'Open' };
+        const c = { id: L.newId('k'), tag: v.tag, event: v.event || null, project: 'Any LiTC event', pay: v.pay, budget: Number(v.budget) || 0, need: Math.max(1, Number(v.need) || 1), booked: 0, apps: 0, applicants: [], deadline: toDate(v.deadline), status: 'Open' };
         L.calls.push(c);
-        return { msg: `The ${lc(v.tag)} call is live on the public site${c.deadline ? `, open until ${fd(c.deadline)}` : ''}.`, undo: () => { L.calls.splice(L.calls.indexOf(c), 1); }, go: ['open:call:' + c.id, 'Open it'], what: `Call for event talent: ${v.tag}` };
+        return { msg: `The ${lc(v.tag)} call is ${L.sample ? 'live on the public site' : 'open'}${c.deadline ? `, open until ${fd(c.deadline)}` : ''}.`, undo: () => { L.calls.splice(L.calls.indexOf(c), 1); }, go: ['open:call:' + c.id, 'Open it'], what: `Call for event talent: ${v.tag}` };
       },
     },
     event: {
@@ -2992,7 +3015,7 @@
       save(v) {
         const d = toDate(v.date); if (!d || d < NOW) return { err: 'Pick a date from today on.' };
         const ven = L.VENUES.find(x => x.name.toLowerCase() === v.place.toLowerCase());
-        const e = Object.assign({}, E.c14, { id: 'c' + (L.EVENTS.filter(x => x.id[0] === 'c').length + 1), name: v.name, date: d, time: v.time, venue: ven ? ven.id : null, place: ven ? '' : v.place, lead: v.lead, about: v.about || '', guests: [], returning: 0, rsvp: 0, ci: 0 });
+        const e = Object.assign({}, { id: L.newId('c'), name: v.name, kind: 'Community-run', date: d, time: v.time, venue: ven ? ven.id : null, place: ven ? '' : v.place, lead: v.lead, about: v.about || '', guests: [], returning: 0, rsvp: 0, ci: 0 });
         L.EVENTS.push(e); E[e.id] = e;
         return { msg: `${e.name} is on the calendar for ${fdw(d)}, led by ${P[v.lead].name}.`, undo: () => { L.EVENTS.splice(L.EVENTS.indexOf(e), 1); delete E[e.id]; }, go: ['open:event:' + e.id, 'Open it'], what: `Event: ${e.name}` };
       },
@@ -3019,7 +3042,7 @@
         if (!ph) return { err: 'Pick a project and a phase.' };
         const due = toDate(v.due); if (!due) return { err: 'Pick a due date.' };
         const n = diff(NOW, due), i = Number(ix);
-        const t = { id: 't' + (L.tasks.length + 1), project: pj.id, phase: ph.name, title: v.title, owner: v.owner, due, est: Number(v.est) || 30, status: n <= 7 ? 'in_progress' : n <= 21 ? 'scheduled' : 'pending', waiting: null, deps: v.after && TK[v.after] && TK[v.after].project === pj.id ? [v.after] : [], done: null, note: '' };
+        const t = { id: L.newId('t'), project: pj.id, phase: ph.name, title: v.title, owner: v.owner, due, est: Number(v.est) || 30, status: n <= 7 ? 'in_progress' : n <= 21 ? 'scheduled' : 'pending', waiting: null, deps: v.after && TK[v.after] && TK[v.after].project === pj.id ? [v.after] : [], done: null, note: '' };
         L.tasks.push(t); TK[t.id] = t; ph.tasks.push(t.id);
         const prevEnd = ph.end; if (due > ph.end) ph.end = due;
         const wasOpen = st.projects.open[pj.id]; st.projects.open[pj.id] = i;
@@ -3040,7 +3063,7 @@
       save(v) {
         const due = toDate(v.due); if (!due) return { err: 'Pick a due date.' };
         const sunday = v.source === 'The Sunday meeting';
-        const a = { id: 'a' + (L.actions.length + 1), text: v.text, owners: [v.owner], raised: sunday ? add(NOW, -NOW.getDay()) : NOW, due, status: 'Open', ref: v.ref || '', source: sunday ? null : v.source, done: null };
+        const a = { id: L.newId('a'), text: v.text, owners: [v.owner], raised: sunday ? add(NOW, -NOW.getDay()) : NOW, due, status: 'Open', ref: v.ref || '', source: sunday ? null : v.source, done: null };
         L.actions.unshift(a);
         return { msg: `Added for ${who(v.owner)}, ${dueLow(due)}.`, undo: () => { L.actions.splice(L.actions.indexOf(a), 1); }, go: ['actions', 'Open Actions'], what: `Action: ${a.text}` };
       },
@@ -3060,7 +3083,7 @@
         const y = Number(v.yes), n = Number(v.no);
         if (y + n > 4) return { err: 'There are four of us, so yes and no add up to 4 at most.' };
         const result = y + n < 4 ? 'Vote open' : y === 2 ? 'Talk and revote' : (v.kind === 'Major' ? y === 4 : y >= 3) ? 'Carried' : 'Did not carry';
-        const d = { id: 'q' + (L.decisions.length + 1), on: toDate(v.on) || NOW, what: v.what, kind: v.kind, yes: y, no: n, result, next: v.next || (result === 'Talk and revote' ? 'Talk it through and revote on Sunday' : '') };
+        const d = { id: L.newId('q'), on: toDate(v.on) || NOW, what: v.what, kind: v.kind, yes: y, no: n, result, next: v.next || (result === 'Talk and revote' ? 'Talk it through and revote on Sunday' : '') };
         L.decisions.push(d);
         return { msg: `Recorded: ${lc(result)}, ${y} yes and ${n} no.`, undo: () => { L.decisions.splice(L.decisions.indexOf(d), 1); }, go: ['decisions', 'Open Decisions'], what: `Decision: ${result}` };
       },
@@ -3078,7 +3101,8 @@
         const p = v.from ? findPerson(v.from) : null;
         if (v.from && !p) return { err: 'Pick someone from People, or leave From empty.' };
         const board = v.about === 'An E-Board member';
-        const f = { id: 'f' + (L.tellus.length + 1), on: NOW, kind: v.kind, about: v.about, text: board ? null : v.text, owner: board ? 'other3' : 'rob', status: 'New', ack: null, ans: null, anon: !p, pid: p ? p.id : null };
+        if (board && !L.sample) return { err: BOARD_NOTE };
+        const f = { id: L.newId('f'), on: NOW, kind: v.kind, about: v.about, text: board ? null : v.text, owner: board ? 'other3' : 'rob', status: 'New', ack: null, ans: null, anon: !p, pid: p ? p.id : null };
         L.tellus.push(f);
         return { msg: board ? 'Logged. It goes to the other three, and the person it names cannot see it.' : 'Logged on the Feedback page. Acknowledge it within 3 days.', undo: () => { L.tellus.splice(L.tellus.indexOf(f), 1); }, go: ['feedback', 'Open Feedback'], what: `${v.kind}: about ${lc(v.about)}` };
       },
@@ -3155,8 +3179,8 @@
     const web = ib.slice(0, Math.max(0, 8 - mine.length)).map(x => ({ ic: 'form', c: 'b', text: `${FORM[x.form].name}: ${P[x.pid] ? P[x.pid].name : 'a visitor'}`, meta: `Website form · ${who(x.owner)} follows up`, when: whenTxt(x.at), attr: P[x.pid] ? `data-open="person:${x.pid}"` : 'data-go="inbox"' }));
     return head('Add and import', 'Most information arrives on its own, from our website forms and Luma. The rest goes in by hand with New, or from a spreadsheet.') +
       `<h2>Where it comes from</h2><div class="srcs">
-        ${src('form', 'Website forms', 'Every form on our public site. Each one finds or creates the person by email and makes a follow-up with an owner and a due date.', `${ib.length} in the last three weeks, ${today} today`, '<button type="button" class="btn sm" data-go="site">Send a test form</button>')}
-        ${src('sync', 'Luma', 'RSVPs and check-ins sync every night. Each check-in goes on the person’s record and counts toward their stage.', `Last sync: ${syncAt}`, `<button type="button" class="btn sm" data-act="luma">${icon('sync')}Sync now</button>`)}
+        ${src('form', 'Website forms', 'Every form on our public site. Each one finds or creates the person by email and makes a follow-up with an owner and a due date.', `${ib.length}${L.sample ? ' in the last three weeks' : ' so far'}, ${today} today`, `<button type="button" class="btn sm" data-go="site">${L.sample ? 'Send a test form' : 'Log a form'}</button>`)}
+        ${!L.sample ? '' : src('sync', 'Luma', 'RSVPs and check-ins sync every night. Each check-in goes on the person’s record and counts toward their stage.', `Last sync: ${syncAt}`, `<button type="button" class="btn sm" data-act="luma">${icon('sync')}Sync now</button>`)}
         ${src('talent', 'Talent form', 'Applications to a call and sign-ups for the event roster. Each one fills in a full record: how to reach them, what they do and what they want to do with us.', `${plural(openCalls, 'open call')} · ${L.talent.length} on the roster`, '<button type="button" class="btn sm" data-go="talent">See what it sends us</button>')}
         ${src('pathway', 'Volunteer form', 'What people want to help with, and when. Each sign-up starts the leader pathway with an introductory one-on-one, and the invite goes out within 3 days.', `${plural(L.pathway.filter(c => c.step === 'Introductory one-on-one').length, 'person', 'people')} waiting on a one-on-one`, '<button type="button" class="btn sm" data-go="pathway">See what it sends us</button>')}
         ${src('feedback', 'Tell us', 'Feedback, ideas and complaints from the website. A complaint about one of the four goes to the other three.', `${newTell} new`, '<button type="button" class="btn sm" data-go="feedback">Open Feedback</button>')}
@@ -3309,10 +3333,10 @@
       const ib = L.inbox.filter(x => x.pid === id);
       const acts = L.actions.filter(a => a.owners.includes(id) && a.status !== 'Done');
       const tl = L.talent.find(t => t.pid === id);
-      const vp = L.pastRoles.filter(r => r.people.includes(id)), vn = L.shifts.filter(r => r.people.includes(id));
+      const vp = L.pastRoles.filter(r => r.people.includes(id)), vn = L.shifts.filter(r => r.people.includes(id) && E[r.event]?.date >= NOW);
       const participation=
         `<section class="dsec"><h3>Stage history · draft stages</h3>${stageHist(p)}</section>` +
-        `<section class="dsec"><h3>Check-ins</h3>${p.y2026 ? `<p class="s">${plural(p.y2026, 'event')} in 2026, from the old sheet.</p>` : ''}${p.checkins.length ? `<ul class="list">${p.checkins.map(e => `<li>${lk('event', e, E[e].name)} <span class="mut s">${fdy(E[e].date)}</span></li>`).join('')}</ul>` : '<p class="mut">No check-ins in 2027 yet.</p>'}</section>` +
+        `<section class="dsec"><h3>Check-ins</h3>${p.y2026 ? `<p class="s">${plural(p.y2026, 'event')} in 2026, from the old sheet.</p>` : ''}${p.checkins.length ? `<ul class="list">${p.checkins.map(e => `<li>${lk('event', e, E[e].name)} <span class="mut s">${fdy(E[e].date)}</span></li>`).join('')}</ul>` : '<p class="mut">No check-ins yet.</p>'}</section>` +
         (pw ? `<section class="dsec"><h3>Leader pathway</h3>${kv([['Step', esc(stepLabel(pw))], pw.aim && pw.step !== 'Confirmed lead' ? ['Aiming for', esc(pw.aim)] : pw.role ? ['Role', esc(pw.role)] : null, ['Point of contact', esc(who(pw.poc))], ['Next', esc(pw.next || '') + (pw.nextOn ? ` <span class="mut s">${esc(dueText(pw.nextOn))}</span>` : '')]])}<button type="button" class="lk" data-open="cand:${id}">Open the scorecard</button></section>` : '') +
         (vp.length || vn.length ? `<section class="dsec"><h3>Volunteer shifts</h3><ul class="list">${vn.map(r => `<li>${lk('event', r.event, E[r.event].name)}, ${esc(lc(r.role))} <span class="mut s">${fdy(E[r.event].date)} · Signed up</span></li>`).join('')}${vp.slice().sort((a, b) => E[b.event].date - E[a.event].date).map(r => `<li>${lk('event', r.event, E[r.event].name)}, ${esc(lc(r.role))} <span class="mut s">${fdy(E[r.event].date)} · ${r.noShow.includes(id) ? 'Did not come' : 'Showed up'}</span></li>`).join('')}</ul></section>` : '') +
         (ib.length || acts.length ? `<section class="dsec"><h3>Follow-ups</h3><ul class="list">${ib.map(x => `<li>${esc(FORM[x.form].name)} form, ${fd(x.at)}. ${esc(FORM[x.form].follow)} <span class="mut s">${esc(who(x.owner))} · ${x.replied ? 'Replied' : esc(dueText(x.due))}</span></li>`).join('')}${acts.map(a => `<li>${esc(a.text)} <span class="mut s">${esc(dueText(a.due))}</span></li>`).join('')}</ul></section>` : '') +
@@ -3391,7 +3415,7 @@
       if (role === 'lead' && type !== 'task') return '<h2>E-Board only</h2><p>As an event lead you add tasks to Growth night’s plan. Everything else goes in through the four of us.</p>';
       const fs = F.fields(...args), lists = [...new Set(fs.filter(f => f.list).map(f => f.list))];
       const note = typeof F.note === 'function' ? F.note() : F.note;
-      return `<p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(F.kick)} · New</p><h2>${esc(F.title)}</h2>${note ? `<p class="mut">${esc(note)}</p>` : ''}<form class="nform" data-newform="${type}" novalidate><div class="form">${fs.map(fieldHtml).join('')}</div>${lists.map(id => `<datalist id="${id}">${DL[id]()}</datalist>`).join('')}<div id="intro-warn" role="status" hidden></div><p class="ferr" id="nf-err" role="alert" hidden></p><div class="nform-a"><button type="submit" class="btn ember">Save</button><button type="button" class="btn" data-act="drawer-close">Cancel</button></div><p class="hint">This demo keeps what you add on this page until you reload, and Undo takes it back. The real workspace would save it to the database.</p></form>`;
+      return `<p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(F.kick)} · New</p><h2>${esc(F.title)}</h2>${note ? `<p class="mut">${esc(note)}</p>` : ''}<form class="nform" data-newform="${type}" novalidate><div class="form">${fs.map(fieldHtml).join('')}</div>${lists.map(id => `<datalist id="${id}">${DL[id]()}</datalist>`).join('')}<div id="intro-warn" role="status" hidden></div><p class="ferr" id="nf-err" role="alert" hidden></p><div class="nform-a"><button type="submit" class="btn ember">Save</button><button type="button" class="btn" data-act="drawer-close">Cancel</button></div><p class="hint">${L.sample ? 'This demo keeps what you add on this page until you reload, and Undo takes it back.' : 'Saved for all four of you. Undo takes it back.'}</p></form>`;
     },
     bud(id) { st.budgets.event = id; render({ keepScroll: true }); return ''; },
   };
@@ -3434,7 +3458,7 @@
     d.dataset.record=type;
     const prior=pageTrail.at(-1);
     const menuLabel=cur==='board'?'contact board':cur==='map'?'network map':navTitle(cur)||'workspace';
-    const dest=prior?record(prior.id)?.name||({guide:'demo guide',intro:'introduction',event:'event',kbcard:'board card'}[prior.type]||'previous page'):menuLabel;
+    const dest=prior?record(prior.id)?.name||({guide:'people guide',intro:'introduction',event:'event',kbcard:'board card'}[prior.type]||'previous page'):menuLabel;
     $('#drawer-x').innerHTML=icon('back')+' Back to '+esc(dest);
     $('#drawer-b').innerHTML=html;introWarn();
     closeNewMenu();$('#qr').hidden=true;
@@ -3540,6 +3564,7 @@
       toast('Follow-up completed.',()=>{[a.status,a.done]=before;});},
     clearpeople() { Object.assign(st.people,{gap:'',city:'',need:'',offer:'',follow:'',q:'',stage:'',owner:'',cat:'',bring:'',lane:'',page:0}); render(); },
     new(type, ...args) {
+      if (type === 'task' && !L.projects.length) type = 'project'; // a task needs a project to sit in
       const fromMenu = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#new-m'));
       closeNewMenu();
       openDrawer('form', [type].concat(args).join('~'));
@@ -3549,7 +3574,7 @@
     newmenu() {
       const m = $('#new-m'); if (!m.hidden) { closeNewMenu(); return; }
       const items = role === 'lead' ? [['task', 'Task', 'On Growth night’s plan']] : NEW_ITEMS;
-      m.innerHTML = `<p class="kick">Add to the workspace</p>${items.map(([k, t, s]) => `<button type="button" data-act="new|${k}">${icon(NEW_ICON[k])}<span><b>${esc(t)}</b><span class="s">${esc(s)}</span></span></button>`).join('')}${role === 'board' ? `<hr><button type="button" data-go="add">${icon('upload')}<span><b>Import a CSV or sync Luma</b><span class="s">How information gets in</span></span></button>` : ''}`;
+      m.innerHTML = `<p class="kick">Add to the workspace</p>${items.map(([k, t, s]) => `<button type="button" data-act="new|${k}">${icon(NEW_ICON[k])}<span><b>${esc(t)}</b><span class="s">${esc(s)}</span></span></button>`).join('')}${role === 'board' ? `<hr><button type="button" data-go="add">${icon('upload')}<span><b>${L.sample ? 'Import a CSV or sync Luma' : 'Import a spreadsheet'}</b><span class="s">How information gets in</span></span></button>` : ''}`;
       m.hidden = false; $('#new-b').setAttribute('aria-expanded', 'true');
       const b = m.querySelector('button'); if (b) b.focus();
     },
@@ -3566,16 +3591,18 @@
       toast(t.status === 'done' ? `Marked done: ${t.title}.` : `Reopened: ${t.title}.`, () => { t.status = prev.status; t.done = prev.done; });
     },
     'act-done'(id) { const a = L.actions.find(x => x.id === id); a.status = 'Done'; a.done = NOW; render({ keepScroll: true }); toast(`Done: ${a.text}.`, () => { a.status = 'Open'; a.done = null; }); },
-    replied(id) { const x = L.inbox.find(y => y.id === id); x.replied = new Date(2027, 8, 15, 10, 30); x.status = 'Replied'; render({ keepScroll: true }); toast(`First reply logged for ${P[x.pid] ? P[x.pid].name : 'this visitor'}.`, () => { x.replied = null; x.status = 'New'; }); },
+    replied(id) { const x = L.inbox.find(y => y.id === id); x.replied = L.sample ? new Date(2027, 8, 15, 10, 30) : new Date(); x.status = 'Replied'; render({ keepScroll: true }); toast(`First reply logged for ${P[x.pid] ? P[x.pid].name : 'this visitor'}.`, () => { x.replied = null; x.status = 'New'; }); },
     'move-step'(pid) {
       const c = L.pathway.find(x => x.pid === pid), prev = Object.assign({}, c, { score: c.score.slice(), rc: (c.rc || []).map(x => Object.assign({}, x)) }), name = P[pid].name, S = 'Shown';
       let msg;
-      if (c.step === 'Introductory one-on-one' && !c.welcomed) { Object.assign(c, { welcomed: NOW, oneOnOne: add(NOW, 7), next: 'Introductory one-on-one, 30 minutes' }); c.nextOn = c.oneOnOne; msg = `One-on-one invite sent to ${name}, for ${fdw(c.oneOnOne)}.`; }
-      else if (c.step === 'Introductory one-on-one') { Object.assign(c, { step: 'First task', oneOnOne: c.oneOnOne && c.oneOnOne < NOW ? c.oneOnOne : NOW, firstTask: 'Luma check-in table at Growth night', firstOn: E.e5.date, next: 'Huddle before doors open, then a debrief within a week', nextOn: E.e5.date }); msg = `${name} said yes to a first task: Luma check-in table at Growth night.`; }
+      const ne = nextEvent();
+      if (!ne && ((c.step === 'Introductory one-on-one' && c.welcomed) || c.step === 'Active volunteer')) { toast('Add an upcoming event first. The next step happens at one.', null, ['open:form:event', 'Add an event']); return; }
+      if (c.step === 'Introductory one-on-one' && !c.welcomed) { Object.assign(c, { welcomed: NOW, oneOnOne: add(NOW, 7), next: 'Introductory one-on-one, 30 minutes' }); c.nextOn = c.oneOnOne; msg = `Logged the one-on-one invite to ${name}, for ${fdw(c.oneOnOne)}. Nothing is sent from here.`; }
+      else if (c.step === 'Introductory one-on-one') { Object.assign(c, { step: 'First task', oneOnOne: c.oneOnOne && c.oneOnOne < NOW ? c.oneOnOne : NOW, firstTask: `Check-in table at ${ne.name}`, firstOn: ne.date, next: 'Huddle before doors open, then a debrief within a week', nextOn: ne.date }); msg = `${name} said yes to a first task: check-in table at ${ne.name}.`; }
       else if (c.step === 'First task') { Object.assign(c, { step: 'Active volunteer', notYet: false, next: 'Help again, or set a role test if they want a role', nextOn: add(NOW, 14) }); c.score[0] = S; c.score[1] = S; msg = `${name} is an active volunteer. No vote is needed.`; }
       else if (c.step === 'Active volunteer') {
         const aim = c.aim || 'Event co-lead', card = c.card ? RC_OF[c.card] : cardFor(aim);
-        const t = card.role === 'Wellness Club or Run club session lead' ? ['Run the Oct 2 running club session alongside Brian', E.c12.date, 'brian'] : card.role === 'Promotion and content' ? ['Run promotion for the Story and design workshop II', E.c13.date, 'rob'] : card.role === 'Segment lead' ? ['Host a table for their segment at Growth night', E.e5.date, 'brian'] : card.role === 'Partnerships and sponsors' ? ['Join the Kestrel Health sponsor ask with Brian and send the follow-up', E.e5.date, 'brian'] : ['Co-lead the Story and design workshop II with Rob, and open it with a 30-second story', E.c13.date, 'rob'];
+        const t = !L.sample ? [card.test, ne.date, c.poc] : card.role === 'Wellness Club or Run club session lead' ? ['Run the Oct 2 running club session alongside Brian', E.c12.date, 'brian'] : card.role === 'Promotion and content' ? ['Run promotion for the Story and design workshop II', E.c13.date, 'rob'] : card.role === 'Segment lead' ? ['Host a table for their segment at Growth night', E.e5.date, 'brian'] : card.role === 'Partnerships and sponsors' ? ['Join the Kestrel Health sponsor ask with Brian and send the follow-up', E.e5.date, 'brian'] : ['Co-lead the Story and design workshop II with Rob, and open it with a 30-second story', E.c13.date, 'rob'];
         const look = c.rc && c.rc.length === card.checks.length ? c.rc.map(x => x.look) : card.checks.map(x => x[1]);
         Object.assign(c, { step: 'Role test', aim, card: card.role, roleTest: t[0], roleOn: t[1], testBy: t[2], walkOn: add(t[1], -5), planned: '', rc: card.checks.map(([k], i) => ({ k, look: look[i], r: "Haven't seen", saw: '' })), next: 'Walkthrough before the role test', nextOn: add(t[1], -5) });
         msg = `${name}’s role test is set: ${lc1(t[0])}, ${fdw(t[1])}. ${who(t[2])} scores it on the ${plural(card.checks.length, 'check')} from the role checks for ${card.role}.`;
@@ -3630,6 +3657,7 @@
     scroll(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start' }); },
   };
   function setRole(r) {
+    if (!L.sample) return; // event leads have no accounts yet
     if($('#side').classList.contains('open')) ACT.menu();
     closeNewMenu();
     role = r;
@@ -3689,7 +3717,7 @@
     const pj = PJ[f.dataset.pmain], el = f.elements, title = el.t.value.trim(), s = toDate(el.s.value), e = toDate(el.e.value), owner = el.o.value;
     if (!title || !s || !e || e < s) { st.projects.fb = { text: 'A main task needs a name, and an end date on or after its start.' }; render({ keepScroll: true }); return; }
     const n = diff(NOW, e), ph = { name: title, start: s, end: e, tasks: [] };
-    const t = { id: 't' + (L.tasks.length + 1), project: pj.id, phase: title, title, owner, due: e, est: 30, status: n <= 7 ? 'in_progress' : n <= 21 ? 'scheduled' : 'pending', waiting: null, deps: [], done: null, note: '' };
+    const t = { id: L.newId('t'), project: pj.id, phase: title, title, owner, due: e, est: 30, status: n <= 7 ? 'in_progress' : n <= 21 ? 'scheduled' : 'pending', waiting: null, deps: [], done: null, note: '' };
     L.tasks.push(t); TK[t.id] = t; ph.tasks.push(t.id); pj.phases.push(ph);
     const at = pj.phases.length - 1;
     Object.assign(st.projects, { adding: false });
@@ -3719,17 +3747,18 @@
   }
   function navRender() {
     $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="navg"><p>${esc(g)}</p>${items.filter(([id])=>id!=='actions').map(([id, t]) => { const locked = role === 'lead' && !LEAD_OK.has(id) && id !== 'home'; const n = id==='projects'?(role==='board'?badge('actions'):0):badge(id); return `<a href="#${id}"${(cur === id || cur==='actions'&&id==='projects'&&role==='board') ? ' aria-current="page"' : ''}${locked ? ' class="lockd"' : ''}>${icon(id)}<span>${esc(t)}</span>${locked ? LOCK : n ? `<span class="ct" title="${id==='projects'?n+' overdue actions':n+' waiting'}" aria-label="${id==='projects'?n+' overdue actions':n+' waiting'}" >${n}</span>` : ''}</a>`; }).join('')}</div>`).join('');
-    $('#as-who').textContent = role === 'lead' ? `Viewing as ${P[LUCIA].name}, event lead for Growth night` : 'E-Board view: Rob, Maria, Brian and Arturo';
+    $('#as-who').textContent = L.me ? `Signed in as ${L.me.name}` : role === 'lead' ? `Viewing as ${P[LUCIA].name}, event lead for Growth night` : 'E-Board view: Rob, Maria, Brian and Arturo';
     const di = $('#datain'), board = role === 'board';
     di.hidden = !board;
     if (board) {
       const today = L.inbox.filter(x => diff(dayOnly(x.at), NOW) === 0).length, calls = L.calls.filter(c => eventOpening(c)&&c.status === 'Open').length;
-      di.innerHTML = `<p class="kick">Data in</p><div class="dl"><i></i>Luma synced ${esc(syncAt)}</div><div class="dl"><i></i>${plural(today, 'website form')} today</div><div class="dl"><i class="w"></i>${plural(calls, 'open call')} for talent</div><p class="di-a"><button type="button" class="lk s" data-go="add">How information gets in</button></p>`;
+      di.innerHTML = `<p class="kick">Data in</p>${L.sample ? `<div class="dl"><i></i>Luma synced ${esc(syncAt)}</div>` : ''}<div class="dl"><i></i>${plural(today, 'website form')} today</div><div class="dl"><i class="w"></i>${plural(calls, 'open call')} for talent</div><p class="di-a"><button type="button" class="lk s" data-go="add">How information gets in</button></p>`;
     }
     const wait = L.inbox.filter(x => !x.replied).length, bn = $('#bell-n'), bell = $('#bell');
     bell.hidden = !board; bn.textContent = String(wait); bn.hidden = !wait;
     bell.setAttribute('aria-label', `Website inbox, ${plural(wait, 'submission')} waiting on a first reply`);
-    $('#status').innerHTML = `<span class="live">Next · <b>Growth night</b> in ${plural(diff(NOW, E.e5.date), 'day')}</span><span>Sample data // Draft for discussion // As of Sep 15, 2027</span>`;
+    const ne = nextEvent();
+    $('#status').innerHTML = `<span class="live">${ne ? `Next · <b>${esc(ne.name)}</b> in ${plural(diff(NOW, ne.date), 'day')}` : 'No upcoming event'}</span>` + (L.sample ? '<span>Sample data // Draft for discussion // As of Sep 15, 2027</span>' : `<span><span id="save-state" role="status">${esc(window.LITC_SYNC.state())}</span> · <a href="/api/export" download>Download a backup</a> · <button type="button" class="lk" data-act="signout">Sign out</button></span>`);
   }
   function render(opt) {
     opt = opt || {};
@@ -3757,7 +3786,7 @@
     if (opt.id) { const el = document.getElementById(opt.id); if (el) { el.focus({ preventScroll: true }); if (opt.pos != null && el.setSelectionRange) { try { el.setSelectionRange(opt.pos, opt.pos); } catch (e) { /* not a text field */ } } } }
     if (v === 'projects' && st.projects.reveal) { st.projects.reveal = false; reveal('.pp-lane.is-expanded .pp-phase', true); }
     const t = v==='actions'?['actions','Projects · Actions']:VIEWS[v] && NAV.flatMap(n => n[1]).find(n => n[0] === v);
-    document.title = `${(t ? t[1] : v === 'board' ? 'Contact board' : 'Introductions') + ' · '}LiTC workspace demo`;
+    document.title = `${(t ? t[1] : v === 'board' ? 'Contact board' : 'Introductions') + ' · '}LiTC workspace${L.sample ? ' demo' : ''}`;
   }
 
   // ---------- Storyboard view events ----------
@@ -3813,7 +3842,7 @@
       kbNew(s, l, t); kbRender({ id: 'kb-ta' });
     } else if ('kbaddlist' in f.dataset) {
       ev.preventDefault(); const t = f.elements.t.value.trim(); if (!t) return;
-      s.lists.push({ id: 'l' + (++kbSeq), title: t, ids: [] }); kbRender({ id: 'kb-nl' });
+      s.lists.push({ id: L.newId('l'), title: t, ids: [] }); kbRender({ id: 'kb-nl' });
     } else if (f.dataset.kbrename) {
       ev.preventDefault(); const l = s.lists.find(x => x.id === f.dataset.kbrename), v = f.elements.t.value.trim(); if (l && v) l.title = v; s.renaming = ''; kbRender();
     }
@@ -3897,6 +3926,13 @@
   HEAD_ACTS.introductions=[['go','map','Network map'],['new','intro','Log an introduction']];
   HEAD_ACTS.events=[['go','calendar','Calendar'],['new','event','Add an event']];
   HEAD_ACTS.reports=[['go','home','Open briefing']];
+  if (!L.sample) {
+    // Demo-only screens: the build-priorities poll and the notes on how the workspace would be built.
+    for (const g of NAV) g[1] = g[1].filter(([id]) => !['review', 'data'].includes(id));
+    NAV.flatMap(g => g[1]).find(x => x[0] === 'site')[1] = 'Log a form';
+    delete VIEWS.review; delete VIEWS.data;
+  }
+  ACT.signout = () => window.LITC_SYNC.signOut();
   const teamSections=NAV.slice(1), teamStops=['home',...teamSections.flatMap(g=>g[1].map(x=>x[0]))];
   const teamTips={
     home:'Check the targets and pick a follow-up that needs attention.',
@@ -3925,7 +3961,7 @@
     site:'Try a public form with sample details and see where it goes.',
     data:'Follow a form into the workspace, then compare access by role.'
   };
-  let walking=false, teamEvent='e5';
+  let walking=false, teamEvent=nextEvent()?.id||'';
   function walkRender(){
     const box=$('#team-tour'), step=teamStops.indexOf(cur);
     const side=$('#side'),active=$('#nav a[aria-current]');
@@ -3977,22 +4013,22 @@
   }
   function vOverview(){
     const counts={people:L.people.length,board:lanes().length+' stages',map:'2 views',introductions:L.intros.length,partners:affiliations().length,
-      events:L.EVENTS.length,calendar:'2027',projects:L.projects.length,actions:badge('actions')+' late',
-      shifts:sum(shiftEvents().map(e=>{const s=shiftTotals(e.id);return s.need-s.filled;}))+' unfilled',budgets:mainEvents.length+' plans',
+      events:L.EVENTS.length,calendar:String(YEAR),projects:L.projects.length,actions:badge('actions')+' late',
+      shifts:sum(shiftEvents().map(e=>{const s=shiftTotals(e.id);return s.need-s.filled;}))+' unfilled',budgets:mainEvents().length+' plans',
       pathway:L.pathway.length,talent:L.calls.filter(c=>eventOpening(c)&&c.status==='Open').length+' open',sponsors:L.deals.length+' deals',venues:L.VENUES.length,
-      inbox:badge('inbox')+' waiting',feedback:badge('feedback')+' new',decisions:L.decisions.length,reports:'8 charts'};
-    const event=E.e5,s=shiftTotals(event.id);
+      inbox:badge('inbox')+' waiting',feedback:badge('feedback')+' new',decisions:L.decisions.length,reports:L.sample?'8 charts':''};
+    const event=nextEvent(),s=event&&shiftTotals(event.id);
     return `<div class="team-overview"><section class="team-hero">
-      ${teamArt()}<div class="team-copy"><span class="team-eyebrow">Team demo &nbsp; / &nbsp; ${fdy(NOW)}</span>
+      ${teamArt()}<div class="team-copy"><span class="team-eyebrow">${L.sample?'Team demo':'E-Board workspace'} &nbsp; / &nbsp; ${fdy(NOW)}</span>
       <h1>Latinos in Tech Collective</h1>
-      <div class="team-line"><button class="btn" data-act="teamwalk|start">${icon('playCloud')} Start walkthrough</button>
-      <button class="btn" data-go="review">${icon('review')} Build priorities</button></div></div></section>
+      <div class="team-line">${L.sample?`<button class="btn" data-act="teamwalk|start">${icon('playCloud')} Start walkthrough</button>
+      <button class="btn" data-go="review">${icon('review')} Build priorities</button>`:`<button class="btn" data-go="home">${icon('home')} Board briefing</button><button class="btn" data-go="add">${icon('upload')} Add and import</button>`}</div></div></section>
       <div class="team-heading"><h2>Explore the workspace</h2><button class="btn sm" data-go="home">${icon('home')} Board briefing ${icon('arrow')}</button></div>
-      <div class="team-groups">${teamSections.map(([group,items])=>`<section><h3>${esc(group)}</h3>${items.filter(([id])=>id!=='actions').map(([id,name])=>`<button data-act="teamvisit|${id}" title="${esc(teamTips[id])}">${icon(id)}<span>${esc(name)}</span><small>${esc(counts[id]??'↗')}</small></button>`).join('')}</section>`).join('')}</div>
-      <button class="team-upcoming" data-act="teamgrowth"><span>${icon('events')} <b>${esc(event.name)}</b> ${fdw(event.date)}</span><span>${event.rsvp} RSVPs &nbsp; · &nbsp; ${s.filled} of ${s.need} shifts filled</span><strong>Open event ${icon('arrow')}</strong></button>
-      <p class="team-note">Sample data only. Changes reset on reload. Download your build priorities before closing the demo.</p></div>`;
+      <div class="team-groups">${teamSections.map(([group,items])=>`<section><h3>${esc(group)}</h3>${items.filter(([id])=>id!=='actions').map(([id,name])=>`<button data-act="teamvisit|${id}" ${L.sample?`title="${esc(teamTips[id])}"`:''}>${icon(id)}<span>${esc(name)}</span><small>${esc(counts[id]??'↗')}</small></button>`).join('')}</section>`).join('')}</div>
+      ${!event?'':`<button class="team-upcoming" data-act="teamgrowth"><span>${icon('events')} <b>${esc(event.name)}</b> ${fdw(event.date)}</span><span>${event.rsvp||0} RSVPs &nbsp; · &nbsp; ${s.filled} of ${s.need} shifts filled</span><strong>Open event ${icon('arrow')}</strong></button>`}
+      ${L.sample?'<p class="team-note">Sample data only. Changes reset on reload. Download your build priorities before closing the demo.</p>':''}</div>`;
   }
-  ACT.teamgrowth=()=>{teamEvent='e5';go('events');};
+  ACT.teamgrowth=()=>{teamEvent=nextEvent()?.id||'';go('events');};
   ACT.teambudget=id=>{st.budgets.event=id;go('budgets');};
 
   // The introduction register and the maps read the same relationship records.
@@ -4061,7 +4097,9 @@
       <div id="log-results">${logResults()}</div>`;
   }
   function vEvents(){
-    const e=E[teamEvent]||E.e5,id=e.id,past=e.date<NOW,budget=L.budgets[id],plan=PJ['pj-'+id];
+    const e=E[teamEvent]||nextEvent()||L.EVENTS.slice().sort((a,b)=>b.date-a.date)[0];
+    if(!e)return head('Event overview','Follow one event from planning through attendance and feedback.')+'<p>No events yet. <button class="lk" data-act="new|event">Add the first one</button></p>';
+    const id=e.id,past=e.date<NOW,budget=L.budgets[id],plan=PJ['pj-'+id];
     const shifts=past?L.pastShifts.find(x=>x.event===id):shiftTotals(id);
     const calls=L.calls.filter(c=>c.event===id),deals=L.deals.filter(d=>d.event===id),sv=L.surveys.find(s=>s.event===id);
     const tasks=plan?L.tasks.filter(t=>t.project===plan.id).sort((a,b)=>a.due-b.due):[],open=tasks.filter(isOpenT);
@@ -4177,7 +4215,6 @@
     render();
     window.scrollTo(0,0);
   };
-  let opsSerial=0;
   NEW_ICON.project='projects';
   NEW_ICON.shift='shifts';
   NEW_ITEMS.splice(8,0,['project','Project','Start a project with an owner and a task'],['shift','Volunteer shift','Add a role to an upcoming event']);
@@ -4196,7 +4233,7 @@
       if(L.projects.some(p=>normalize(p.name)===normalize(v.name)))return {err:'A project already has that name.'};
       const due=toDate(v.first),end=toDate(v.end);
       if(!end||!due||due>end||due<NOW)return {err:'Choose a first task date between today and the project deadline.'};
-      const id='pj-new'+(++opsSerial),tid='work'+opsSerial;
+      const id=L.newId('pj-new'),tid=L.newId('work');
       const t={id:tid,title:v.task,project:id,phase:v.phase,owner:v.owner,due,status:diff(NOW,due)<=7?'in_progress':'scheduled',waiting:null,deps:[],est:30,done:null,note:''};
       const p={id,name:v.name,kind:'Standing',owners:[v.owner],start:NOW,end,phases:[{name:v.phase,start:NOW,end:due,tasks:[tid]}]};
       L.projects.push(p);PJ[id]=p;L.tasks.push(t);TK[tid]=t;
@@ -4225,7 +4262,7 @@
           ${next?`<button class="ops-next" data-open="task:${next.taskId}"><span>${esc(next.title)}</span><small class="${next.due.days<0?'ops-late':next.due.days<=1?'ops-soon':''}">${esc(next.due.label)}</small></button>`:'<span class="ops-muted">All tasks complete</span>'}
           ${opsOwner(next?.owner||p.owners[0])}${opsStatus(v.closed?'Complete':v.label,v.tone)}
           <button class="ops-arrow" data-act="popenpj|${p.id}${phase==null?'':'|'+phase}" aria-label="Open ${esc(p.name)}">${icon('arrow')}</button></div>`;
-      }).join('')||opsEmpty('No matching projects. Try another name or status.')}</div>`+why('projects');
+      }).join('')||opsEmpty(L.projects.length?'No matching projects. Try another name or status.':'No projects yet. Start one with New project.')}</div>`+why('projects');
   }
   function opsTasks(){
     const s=st.projects, owners=Array.from(new Set(L.tasks.map(t=>t.owner))).sort((a,b)=>who(a).localeCompare(who(b)));
@@ -4238,7 +4275,7 @@
           <button class="ops-next" data-open="task:${t.id}"><b>${esc(t.title)}</b><small>${esc(PJ[t.project].name)} · ${esc(t.phase)}${blocked&&!done?' · Waiting':''}</small></button>
           ${opsOwner(t.owner)}${opsStatus(done?'Done':dueLabel(diff(NOW,t.due),t.due),taskTone(t))}
           <button class="ops-arrow" data-act="popenpj|${t.project}" aria-label="Open project ${esc(PJ[t.project].name)}">${icon('arrow')}</button></div>`;
-      }).join('')||opsEmpty('No tasks match these filters.')}</div>`;
+      }).join('')||opsEmpty(L.tasks.length?'No tasks match these filters.':'No tasks yet.')}</div>`;
   }
   VIEWS.projects=()=>{
     const s=st.projects;
@@ -4252,13 +4289,13 @@
 
   const workEventOptions=()=>L.EVENTS.filter(e=>e.date>=NOW).sort((a,b)=>a.date-b.date).map(e=>[e.id,fd(e.date)+' · '+e.name]);
   NEWF.shift={
-    title:'New shift',kick:'Volunteers',note:'Choose a role, when it happens and how many people you need.',
+    title:'New shift',kick:'Volunteers',note:()=>upcoming().length?'Choose a role, when it happens and how many people you need.':'There is no upcoming event yet. Add one first, then come back.',
     fields:()=>[{k:'event',l:'Event',t:'select',o:workEventOptions(),v:st.shifts.event,req:true,full:true},
       {k:'role',l:'Role',req:true,full:true},{k:'time',l:'Time',req:true,hint:'For example, 5 to 6 pm'},{k:'need',l:'People needed',t:'number',min:1,v:1,req:true}],
     save(v){
       if(!v.role||!v.time||!Number.isInteger(+v.need)||+v.need<1)return {err:'Enter a role, a time and a whole number of people.'};
       if(L.shifts.some(r=>r.event===v.event&&normalize(r.role)===normalize(v.role)&&normalize(r.time)===normalize(v.time)))return {err:'This shift is already on the schedule.'};
-      const s={id:'staff'+(++opsSerial),event:v.event,role:v.role,time:v.time,need:+v.need,people:[]};
+      const s={id:L.newId('staff'),event:v.event,role:v.role,time:v.time,need:+v.need,people:[]};
       L.shifts.push(s);Object.assign(st.shifts,{event:s.event,tab:'staff',onlyOpen:false});
       return {msg:'Added '+s.role+' to '+E[s.event].name+'.',what:'Shift · '+s.role,go:['shifts','Open shifts',s.event],undo:()=>{L.shifts.splice(L.shifts.indexOf(s),1);}};
     }
@@ -4348,12 +4385,12 @@
   }
   VIEWS.shifts=()=>{
     const s=st.shifts,board=role==='board',events=shiftEvents().filter(e=>board||e.id==='e5');
-    if(!events.some(e=>e.id===s.event))s.event=events[0].id;
+    if(!events.some(e=>e.id===s.event))s.event=events[0]?.id||'';
     const tab=board?s.tab:'staff',totals=events.map(e=>shiftTotals(e.id));
     const sub=board?sum(totals.map(x=>x.filled))+' of '+sum(totals.map(x=>x.need))+' spots filled across '+plural(events.length,'upcoming event'):'Manage shifts for Growth night.';
     return opsHead('Volunteers',sub,board?opsButton('New shift','new|shift')+opsButton('Add volunteer','new|volunteer',true):'')+
       (board?`<div class="ops-bar">${opsTabs('shifts',[['staff','Shifts'],['roster','Roster'],['attendance','Attendance']],tab)}<button class="lk" data-go="pathway">Leader pathway →</button></div>`:'')+
-      (tab==='staff'?workStaff(E[s.event],events):tab==='roster'?rosterSheet(events):attendanceSheet())+why('shifts');
+      (tab==='staff'?events.length?workStaff(E[s.event],events):opsEmpty(upcoming().length?'No volunteer shifts yet. Add the first one with New shift.':'Add an upcoming event first, then give it volunteer shifts.'):tab==='roster'?rosterSheet(events):attendanceSheet())+why('shifts');
   };
 
   // Let reviewers move a deadline and see the same clock in the project and task views.
@@ -4483,16 +4520,16 @@
     'Luz Energy':['Clean energy','Plans community solar installations and tracks energy use.','Neighborhood associations']
   };
   const demoSlug=s=>normalize(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const organizationSeeds=new Set(affiliations().map(o=>o.id));
-  for(const o of affiliations()){
+  const organizationSeeds=new Set(L.sample?affiliations().map(o=>o.id):[]);
+  if(L.sample)for(const o of affiliations()){
     const story=orgStories[Number(o.id.slice(1))-1],domain=demoSlug(o.name)+'.example';
     const [sector,about,audience]=story||affiliateStories[o.name]||['','',''];
     const size=({'Company':'201–500 employees','Community group':'50–100 members','Student chapter':'25–50 members','Investor':'11–25 employees','ERG':'25–50 members'})[o.type];
     Object.assign(o,{sector,about,audience,region:'Greater Boston',size:size||'',website:'https://'+domain,email:'hello@'+domain,infoSource:'Sample organization profile'});
   }
   const rolesForDemo={'Aspiring founder':'Product manager','Founder':'Founder & CEO','Builder':'Software engineer','Funder':'Investment associate','Executive or people leader':'Director of operations','Student or career changer':'Student','Group leader':'Community organizer','Supporter':'Partnerships coordinator'};
-  const samplePeople=new Set(L.people.map(p=>p.id));
-  for(const p of L.people){
+  const samplePeople=new Set(L.sample?L.people.map(p=>p.id):[]);
+  if(L.sample)for(const p of L.people){
     if(p.profile){
       p.job=p.job||(p.org==='Between roles'?'':p.org==='Self-employed'?'Independent consultant':rolesForDemo[p.cats[0]]||'');
       p.linkedin='https://linkedin.example/in/'+demoSlug(p.name);
@@ -4518,6 +4555,7 @@
     }
     p.infoSource=p.formOnly?'Intake form':p.found;
   }
+  if(L.sample){
   Object.assign(P.p270,{job:'Product manager',industry:'Health care',language:'English and Spanish',preference:'Email first',phone:'(617) 555-0142',
     about:'Emma manages patient intake tools at Riverway Health. She’s exploring a scheduling product for independent clinics.',
     goal:'Test a scheduling prototype with two clinic teams before building a pilot.',needs:['Mentorship','Customers or pilots'],offers:['Feedback'],
@@ -4531,6 +4569,7 @@
   addConversation(O.o1.name,['p373'],'Email','brian',add(NOW,-4),'Camila included Growth night in the member newsletter. She would like an attendance update after the event.');
   addConversation('',['p270'],'Call','maria',NOW,'Emma would like feedback from a founder who has run a clinic pilot. She prefers a short email before a call.');
   L.actions.push({id:'followp270',ref:'p270',company:'',text:'Send Emma two pilot examples and ask which founders she’d like to meet',owners:['maria'],status:'Open',done:null,source:'Person record',raised:NOW,due:add(NOW,3)});
+  }
   const gapItems=[['job','Job title'],['org','Organization'],['linkedin','LinkedIn'],['language','Language'],['goal','Current goal'],['preference','Contact preference'],['intro','Intro permission'],['review','Profile review'],['phone','Phone'],['skills','Expertise'],['upd','Email permissions'],['photo','Event photo permissions']];
   const missingField=(p,k)=>['intro','upd','photo'].includes(k)?permissionOf(p,k)==='unknown':k==='review'?!p.reviewed||diff(p.reviewed,NOW)>180:!p[k];
   const permissionLabels={intro:'Introduction requests',upd:'Email updates',photo:'Event photography'};
@@ -4588,7 +4627,7 @@
     return rcBox('Contact details',infoRows(fields)+(missing.length?`<div class="rc-gap">${rcEdit(r,'Add '+missing.join(', '),({website:'website','general email':'email',linkedin:'linkedin',language:'language',preference:'preference'})[missing[0]]||'email')}</div>`:''),rcEdit(r,'Edit',org?'website':'email'));
   }
   function rcSource(r){
-    return `<p class="rc-source">${(samplePeople.has(r.id)||organizationSeeds.has(r.id))?'Sample record · ':''}${esc(r.infoSource||r.found||'Team entry')}${r.reviewed?' · Reviewed '+fdy(r.reviewed):''} · Demo changes reset on reload</p>`;
+    return `<p class="rc-source">${(samplePeople.has(r.id)||organizationSeeds.has(r.id))?'Sample record · ':''}${esc(r.infoSource||r.found||'Team entry')}${r.reviewed?' · Reviewed '+fdy(r.reviewed):''}${L.sample?' · Demo changes reset on reload':''}</p>`;
   }
 
   function personRecord(p,participation){
@@ -4728,6 +4767,7 @@
     if(changes.length)updated.edits=[{date:NOW,note:changes.join(' · ')},...(r.edits||[])];
     const before=Object.fromEntries(Object.keys(updated).map(k=>[k,r[k]]));
     Object.assign(r,updated);
+    if(L.affiliations&&affiliationNodes.get(r.key)===r&&!L.affiliations.includes(r))L.affiliations.push(r);
     kbInit();
     render({keepScroll:true});
     openDrawer(isOrg(r.id)?'org':'person',r.id,'overview');
@@ -4773,7 +4813,21 @@
     if(data.has('review')){updated.reviewed=NOW;changes.push('Profile reviewed');}
     const c=st.organizer.cards[p.id],labels=c.labels.slice();
     c.labels=distinct([...labels.filter(k=>!L.BRING.some(b=>b.id===k)&&k!=='intro'),updated.bring,updated.intro?'intro':''].filter(Boolean));
-    applyProfile(p,updated,changes,()=>{c.labels=labels;if(updated.portrait)URL.revokeObjectURL(updated.portrait);});
+    const shown=updated.portrait;
+    applyProfile(p,updated,changes,()=>{c.labels=labels;if(shown)URL.revokeObjectURL(shown);});
+    // Keep a small square copy on the record itself, so the photo saves with it.
+    if(shown?.startsWith('blob:')){
+      const img=new Image();
+      img.onload=()=>{
+        if(p.portrait!==shown)return;
+        const side=Math.min(img.naturalWidth,img.naturalHeight),cv=document.createElement('canvas');cv.width=cv.height=Math.min(256,side);
+        const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+        cx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,cv.width,cv.height);
+        p.portrait=cv.toDataURL('image/jpeg',.85);window.LITC_SYNC.soon();
+      };
+      img.onerror=()=>{if(p.portrait===shown){p.portrait='';render({keepScroll:true});refreshDrawer();toast('That photo could not be read. Try another file.');}};
+      img.src=shown;
+    }
   }
   function organizationForm(o){
     return `<p class="kick">Edit organization · ${esc(o.type)}</p><h2>${esc(o.name)}</h2><form class="pd-form rc-form" data-org-edit="${o.id}">
@@ -4838,14 +4892,15 @@
 
   const previousGuide=DR.guide;
   DR.guide=()=>{
-    const body=previousGuide();
+    const body=L.sample?previousGuide():'<p class="kick">People guide</p><h2>One person, one record</h2>';
     if(role!=='board')return body;
     const paths=`<section class="rc-box rc-guide"><div class="rc-caption"><h3>What to track</h3></div>
       <p><b>At intake</b> · Check email for duplicates. Add their name, current role, organization, source and LiTC owner. Fill gaps over time using People → Missing details.</p>
       <p><b>In conversation</b> · Ask what they want to do next and what they can offer. Record their preferred language, contact method and permissions. Use Edit profile to confirm the source and review date.</p>
       <p><b>After contact</b> · Log the conversation once. For a company meeting, select everyone involved. For an individual conversation, choose Contact only if it is unrelated to work. Give any follow-up an owner and date in Projects → Actions.</p>
       <p><b>For an introduction</b> · Record who asked, whom they want to meet, the reason and the connector. Confirm both people agree, then track the meeting and outcome.</p>
-      <div class="person-tools"><button class="btn sm" data-open="person:p270">Emma Haddad</button><button class="btn sm" data-open="org:o1">Puente Product Circle</button><button class="btn sm" data-open="intro:i42">Beatriz’s request</button></div></section>`;
+      ${L.sample?'<div class="person-tools"><button class="btn sm" data-open="person:p270">Emma Haddad</button><button class="btn sm" data-open="org:o1">Puente Product Circle</button><button class="btn sm" data-open="intro:i42">Beatriz’s request</button></div>':''}</section>`;
+    if(!L.sample)return body+paths;
     return body.replace('<section class="pd-section">',paths+'<section class="pd-section">');
   };
 
@@ -4864,6 +4919,34 @@
   };
   ACT.venuetown = town => { closeDrawer(); Object.assign(st.venues, { town, view: 'ma' }); go('venues'); };
 
+  if (!L.sample) {
+    document.querySelectorAll('.viewas, .mobile-role').forEach(el => el.remove());
+    Object.assign(st.organizer, L.boards.organizer);
+    Object.assign(st.actionboard, L.boards.actionboard);
+    // What people did together is stored once per conversation and shown on each person in it.
+    const linkActivity = () => {
+      L.people.forEach(p => { p.activity = []; });
+      companyLog.sort((a, b) => b.date - a.date);
+      companyLog.forEach(x => x.people.forEach(id => { if (P[id]) P[id].activity.push(x); }));
+      (L.affiliations || []).forEach(o => affiliationNodes.set(o.key, o));
+    };
+    linkActivity();
+    const EDITING = ['form', 'personedit', 'relate', 'assign'];
+    window.LITC_SYNC.start({
+      boards: { organizer: st.organizer, actionboard: st.actionboard },
+      who: id => id === L.me.id ? 'You, in another tab,' : B[id]?.first,
+      index() { indexRecords(); linkActivity(); },
+      refresh() { if (!EDITING.includes(drawerType)) { render({ keepScroll: true }); refreshDrawer(); } },
+      busy: () => EDITING.includes(drawerType) || !!kbDrag || !!document.activeElement?.closest('#main :is(input:not([type=search]), textarea, select)'),
+      notify(msg, action) {
+        toast(msg); clearTimeout(toastTimer);
+        const el = $('#toast');
+        if (action === 'signin') { const a = document.createElement('a'); a.className = 'btn sm'; a.href = '/login'; a.target = '_blank'; a.textContent = 'Sign in'; el.append(a); }
+        else el.insertAdjacentHTML('beforeend', '<button type="button" class="btn sm" data-act="hidetoast">OK</button>');
+      },
+    });
+  }
+  ACT.hidetoast = () => { $('#toast').hidden = true; };
   render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (cur === 'projects') fitTimeline(); });
 }
