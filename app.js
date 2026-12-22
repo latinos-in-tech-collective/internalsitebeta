@@ -1,6 +1,6 @@
 
 /* LiTC workspace: the screens. boot.js loads the records into window.LITC and saves what changes.
-   L.sample is true only for `npm run demo`, which shows made-up records and saves nothing. */
+   L.sample is true while the site runs on dummy data: made-up records, nothing saved. */
 {
   'use strict';
   const L = window.LITC;
@@ -2480,7 +2480,7 @@
         { h: 'Spent of plan', f: r => `${bar(r.ac / r.pl)}<small>${r.e.date < NOW ? 'Spent' : 'Committed so far'}: ${pct(r.ac, r.pl)}%</small>` },
         { h: 'Event sponsors', n: true, f: r => money(r.sp) },
       ], rows, r => 'bud:' + r.e.id) +
-      `<div class="sec-h"><h2>${esc(sel.e.name)}, line by line</h2>${L.sample ? '' : `<button type="button" class="btn sm" data-act="new|budget|${sel.e.id}">Edit this budget</button>`}</div>` +
+      `<div class="sec-h"><h2>${esc(sel.e.name)}, line by line</h2><button type="button" class="btn sm" data-act="new|budget|${sel.e.id}">Edit this budget</button></div>` +
       tbl([
         { h: 'Line', f: i => esc(L.BUDGET_LINES[i]) },
         { h: 'Planned', n: true, f: i => money(b.planned[i]) },
@@ -2566,8 +2566,8 @@
         { h: 'From', f: f => f.anon ? 'Anonymous' : esc(P[f.pid].name) },
         { h: 'Owner', f: f => esc(who(f.owner)) },
         { h: 'Status', f: f => f.status === 'New' ? pill('New', 't-attention') : esc(f.status) },
-        { h: 'Acknowledged', f: f => f.ack ? `${fd(f.ack)}<small>${plural(diff(f.on, f.ack), 'day')}</small>` : `<span class="mut">${esc(dueText(add(f.on, 3)))}</span>${L.sample ? '' : ` <button type="button" class="btn sm" data-act="tellack|${f.id}">Mark acknowledged</button>`}` },
-        { h: 'Answered', f: f => f.ans ? `${fd(f.ans)}<small>${plural(diff(f.on, f.ans), 'day')}</small>` : L.sample ? '' : `<button type="button" class="btn sm" data-act="tellans|${f.id}">Mark answered</button>` },
+        { h: 'Acknowledged', f: f => f.ack ? `${fd(f.ack)}<small>${plural(diff(f.on, f.ack), 'day')}</small>` : `<span class="mut">${esc(dueText(add(f.on, 3)))}</span> <button type="button" class="btn sm" data-act="tellack|${f.id}">Mark acknowledged</button>` },
+        { h: 'Answered', f: f => f.ans ? `${fd(f.ans)}<small>${plural(diff(f.on, f.ans), 'day')}</small>` : `<button type="button" class="btn sm" data-act="tellans|${f.id}">Mark answered</button>` },
       ], L.tellus.slice().sort((a, b) => b.on - a.on)) +
       (!L.yousaid.length ? '' : `<h2>You said, we did</h2><p class="mut">This list goes into the yearly report.</p><ul class="said">${L.yousaid.map(([a, b, c]) => `<li><span><b>${esc(a)}</b><span class="s mut">${esc(b)}</span></span><span>${esc(c)}</span></li>`).join('')}</ul>`);
   }
@@ -2619,7 +2619,7 @@
         { h: 'Person', f: r => pl(r.pid) },
         { h: 'Owner', f: r => esc(who(r.owner)) },
         { h: 'Due', f: r => r.status === 'Done' ? esc(fd(r.due)) : pill(dueText(r.due), '') },
-        { h: 'Status', f: r => r.status === 'Done' ? `Done ${fd(r.closed)}<small>${plural(diff(r.on, r.closed), 'day')}</small>` : pill('Open', 't-attention') + (L.sample ? '' : ` <button type="button" class="btn sm" data-act="privdone|${r.id}">Mark done</button>`) },
+        { h: 'Status', f: r => r.status === 'Done' ? `Done ${fd(r.closed)}<small>${plural(diff(r.on, r.closed), 'day')}</small>` : pill('Open', 't-attention') + ` <button type="button" class="btn sm" data-act="privdone|${r.id}">Mark done</button>` },
       ], L.privacy);
   }
 
@@ -3003,19 +3003,20 @@
     },
     event: {
       title: 'Add an event', kick: 'Calendar',
-      note: L.sample ? 'Main events come from the year plan. This is for an event a lead runs, like a running club or a company tour. Its RSVPs and check-ins come from Luma.' : 'Past events are welcome too. After an event, import its Luma guest list to record who came.',
+      note: 'Past events are welcome too. After an event, import its Luma guest list to record who came.',
       fields: () => [
         { k: 'name', l: 'Event name', req: true },
-        ...(L.sample ? [] : [{ k: 'kind', l: 'Kind', t: 'select', o: [['Main', 'Main event'], ['Community-run', 'Community-run']], v: 'Main', ph: false }]),
-        { k: 'date', l: 'Date', t: 'date', min: L.sample ? iso(NOW) : null, v: iso(add(NOW, 21)), req: true },
+        { k: 'kind', l: 'Kind', t: 'select', o: [['Main', 'Main event'], ['Community-run', 'Community-run']], v: 'Main', ph: false },
+        { k: 'date', l: 'Date', t: 'date', v: iso(add(NOW, 21)), req: true },
         { k: 'time', l: 'Time', v: '6 to 8pm', req: true },
         { k: 'place', l: 'Place', list: 'dl-venues', req: true, hint: 'Pick a venue from the list or type a place.' },
-        ...(L.sample ? [] : [{ k: 'b1', l: 'Board lead', t: 'select', o: boardOpts(), req: true, v: L.me.id }, { k: 'b2', l: 'Second board lead', t: 'select', o: boardOpts(), ph: 'None' }]),
-        { k: 'lead', l: 'Event lead', t: 'select', o: L.people.filter(p => p.stage === 'Lead' || (!L.sample && p.stage === 'Volunteer')).map(p => [p.id, p.name]), req: !!L.sample, ph: L.sample ? '' : 'None yet' },
+        { k: 'b1', l: 'Board lead', t: 'select', o: boardOpts(), req: true, v: L.me?.id || 'rob' },
+        { k: 'b2', l: 'Second board lead', t: 'select', o: boardOpts(), ph: 'None' },
+        { k: 'lead', l: 'Event lead', t: 'select', o: L.people.filter(p => ['Lead', 'Volunteer'].includes(p.stage)).map(p => [p.id, p.name]), ph: 'None yet' },
         { k: 'about', l: 'What it is', t: 'textarea', full: true },
       ],
       save(v) {
-        const d = toDate(v.date); if (!d || (L.sample && d < NOW)) return { err: L.sample ? 'Pick a date from today on.' : 'Pick a date.' };
+        const d = toDate(v.date); if (!d) return { err: 'Pick a date.' };
         const ven = L.VENUES.find(x => x.name.toLowerCase() === v.place.toLowerCase());
         const e = Object.assign({}, { id: L.newId('c'), name: v.name, kind: v.kind || 'Community-run', ...(v.b1 ? { pair: distinct([v.b1, v.b2].filter(Boolean)) } : {}), date: d, time: v.time, venue: ven ? ven.id : null, place: ven ? '' : v.place, lead: v.lead || null, about: v.about || '', guests: [], returning: 0, rsvp: 0, ci: 0 });
         L.EVENTS.push(e); E[e.id] = e;
@@ -3130,7 +3131,7 @@
       return { msg: `Logged for ${who(v.owner)}, due ${fd(r.due)}.`, undo: () => { L.privacy.splice(L.privacy.indexOf(r), 1); }, go: ['privacy', 'Open Privacy'], what: `Privacy request: ${v.kind}` };
     },
   };
-  if (!L.sample) HEAD_ACTS.privacy = [['new', 'privacy', 'Log a request']];
+  HEAD_ACTS.privacy = [['new', 'privacy', 'Log a request']];
   function saveForm(form) {
     const F = NEWF[form.dataset.newform], err = $('#nf-err');
     const bad = [...form.elements].find(el => el.willValidate && !el.checkValidity());
@@ -3174,7 +3175,7 @@
     if (ei < 0) return `<p class="ferr">${esc(c.name)} has no email column. Email is how we match people, so add one and try again.</p>`;
     const ni = H.findIndex(h => /^\s*(full\s*)?name\s*$/i.test(h)), fi = H.findIndex(h => /first/i.test(h)), li = H.findIndex(h => /last/i.test(h));
     const nameOf = r => ni >= 0 ? r[ni] || '' : [fi >= 0 ? r[fi] : '', li >= 0 ? r[li] : ''].join(' ').trim();
-    const res = c.rows.map(r => { const e = String(r[ei] || '').trim().toLowerCase(); const p = e ? L.people.find(x => x.email === e) : null; return { name: nameOf(r).trim() || e || 'No name', e: L.sample || /^\S+@\S+\.\S+$/.test(e) ? e : '', p }; });
+    const res = c.rows.map(r => { const e = String(r[ei] || '').trim().toLowerCase(); const p = e ? L.people.find(x => x.email === e) : null; return { name: nameOf(r).trim() || e || 'No name', e: /^\S+@\S+\.\S+$/.test(e) ? e : '', p }; });
     const matched = res.filter(x => x.p).length, noEmail = res.filter(x => !x.e).length, fresh = res.length - matched - noEmail;
     const goes = h => /e-?mail/i.test(h) ? ['people.email', 'The match key'] : /first/i.test(h) ? ['people.first_name', ''] : /last/i.test(h) ? ['people.last_name', ''] : /name/i.test(h) ? ['people.name', ''] : /check|attend|time/i.test(h) ? ['check_ins.checked_in_at', 'One check-in per row'] : /org|company|school|employer/i.test(h) ? ['people.organization', ''] : /status|rsvp|ticket/i.test(h) ? ['check_ins.status', ''] : ['', 'Not mapped, so it is skipped'];
     return `<div class="csvr"><p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(c.name)}${c.sample ? ' · sample file' : ''}</p>
@@ -3182,7 +3183,7 @@
       <h3>Columns</h3>${tbl([{ h: 'Column in the file', f: r => `<b>${esc(r[0])}</b>` }, { h: 'Example', f: r => esc((c.rows[0] || [])[r[1]] || '') }, { h: 'Goes to', f: r => { const [k, note] = goes(r[0]); return `${k ? `<code>${esc(k)}</code>` : ''}${note ? `<small>${esc(note)}</small>` : ''}`; } }], H.map((h, i) => [h, i]))}
       <h3>First rows</h3>${tbl([{ h: 'Name', f: x => `<b>${esc(x.name)}</b>` }, { h: 'Email', f: x => esc(x.e || 'None') }, { h: 'What happens', f: x => x.p ? `Matches ${esc(x.p.name)}<small>${esc(x.p.stage)} · ${plural(x.p.ci, 'check-in')} so far</small>` : x.e ? pill('New contact', 't-upcoming') : pill('Skipped: no email', 't-attention') }], res.slice(0, 8))}
       ${res.length > 8 ? `<p class="mut s">And ${plural(res.length - 8, 'more row')}.</p>` : ''}
-      ${L.sample ? '' : `<div class="form"><div class="field full"><label for="csv-event">Which event is this list for?</label><select id="csv-event"><option value="">None, only add the people</option>${L.EVENTS.slice().sort((a, b) => b.date - a.date).map(e => `<option value="${esc(e.id)}">${esc(e.name)}, ${fdy(e.date)}</option>`).join('')}</select><span class="hint">For a past event, a “checked in” column decides who came. Without one, everyone on the list counts as checked in. For an upcoming event, the list sets the RSVP count. New contacts start with no permission to email them recorded.</span></div></div>`}
+      ${`<div class="form"><div class="field full"><label for="csv-event">Which event is this list for?</label><select id="csv-event"><option value="">None, only add the people</option>${L.EVENTS.slice().sort((a, b) => b.date - a.date).map(e => `<option value="${esc(e.id)}">${esc(e.name)}, ${fdy(e.date)}</option>`).join('')}</select><span class="hint">For a past event, a “checked in” column decides who came. Without one, everyone on the list counts as checked in. For an upcoming event, the list sets the RSVP count. New contacts start with no permission to email them recorded.</span></div></div>`}
       <div class="nform-a"><button type="button" class="btn ember" data-act="csvimport">Import ${plural(res.length, 'row')}</button><button type="button" class="btn" data-act="csvclear">Clear</button></div></div>`;
   }
   // Adds the file's people, matched by email, and records who came if an event is chosen.
@@ -3200,7 +3201,7 @@
       if (seen.has(email)) continue;
       seen.add(email);
       const name = cell(r, ni) || [cell(r, fi), cell(r, li)].filter(Boolean).join(' ') || email.split('@')[0];
-      const { p, isNew } = personFor(name, email, { org: cell(r, oi) || null, phone: cell(r, phone), found: ev ? ev.name : 'Imported list', formOnly: false, owner: L.me.id, joined: ev && ev.date < NOW ? ev.date : NOW });
+      const { p, isNew } = personFor(name, email, { org: cell(r, oi) || null, phone: cell(r, phone), found: ev ? ev.name : 'Imported list', formOnly: false, owner: L.me?.id || 'rob', joined: ev && ev.date < NOW ? ev.date : NOW });
       if (isNew) made.push(p); else if (!touched.has(p)) touched.set(p, { checkins: p.checkins.slice(), ci: p.ci, stage: p.stage, lastSeen: p.lastSeen });
       if (!ev || /declin|reject|cancel|invited|not[ _]going/i.test(cell(r, ap))) continue;
       rsvps++;
@@ -3247,7 +3248,7 @@
       <h2>Add by hand</h2><p class="mut">The same forms open from New at the top of every page, and from the button on each page.</p>
       <div class="qa">${NEW_ITEMS.map(([k, t, s]) => `<button type="button" data-act="new|${k}">${icon(NEW_ICON[k])}<b>${esc(t)}</b><span>${esc(s)}</span></button>`).join('')}</div>
       <h2>Import a spreadsheet</h2><p class="mut">For a sign-in sheet, an old contact list or an export from another tool. People are matched by email, so nobody goes in twice, and you see every match before anything is saved.</p>
-      <div class="drop" id="drop">${icon('upload')}<p><b>Drop a CSV file here, or choose one</b></p><p class="s mut">${L.sample ? 'The file stays in your browser. This demo only previews the match.' : 'You see every match before anything is saved. A Luma guest list export works as it is.'}</p><div class="drop-a"><label class="btn fpick">Choose a CSV file<input type="file" id="csv-in" accept=".csv,text/csv"></label>${L.sample ? '<button type="button" class="btn" data-act="csvsample">Try a sample sign-in sheet</button>' : ''}</div></div>
+      <div class="drop" id="drop">${icon('upload')}<p><b>Drop a CSV file here, or choose one</b></p><p class="s mut">${L.sample ? 'The file stays in your browser and is forgotten when you reload.' : 'You see every match before anything is saved. A Luma guest list export works as it is.'}</p><div class="drop-a"><label class="btn fpick">Choose a CSV file<input type="file" id="csv-in" accept=".csv,text/csv"></label>${L.sample ? '<button type="button" class="btn" data-act="csvsample">Try a sample sign-in sheet</button>' : ''}</div></div>
       <div id="csv-out" aria-live="polite">${csvView()}</div>
       <h2>Recently added</h2><ul class="feed">${mine.concat(web).map(feedLi).join('')}</ul>
       <p class="more"><button type="button" class="lk" data-go="data">See the tables all of this writes to</button></p>`;
@@ -3383,7 +3384,7 @@
   // ---------- Drawers ----------
   const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const yesNo = b => b ? 'Yes' : 'No';
-  const stepSelect = (label, key, opts, val) => L.sample ? '' : `<p><label>${esc(label)}<select data-status="${key}">${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select></label></p>`;
+  const stepSelect = (label, key, opts, val) => `<p><label>${esc(label)}<select data-status="${key}">${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select></label></p>`;
   const DR = {
     person(id) {
       const p = P[id]; if (!p) return '';
@@ -3641,8 +3642,7 @@
     luma() { syncAt = 'just now'; render({ keepScroll: true }); toast(`Synced with Luma: ${E.e5.rsvp} RSVPs for Growth night, and the latest check-ins are on each person’s record. The real workspace runs this every night.`); },
     csvsample() { csvState = sampleCSV(); showCSV(); },
     csvclear() { csvState = null; const i = $('#csv-in'); if (i) i.value = ''; showCSV(); },
-    csvimport() {
-      if (!L.sample) { importCSV(); return; } const n = csvState && csvState.rows ? csvState.rows.length : 0; toast(`Nothing was saved, because this is a preview. In the real workspace the ${plural(n, 'row')} would go in, matched by email so nobody is entered twice.`); },
+    csvimport() { importCSV(); },
     menu() { const s = $('#side'), open = !s.classList.contains('open'); s.classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', String(open)); $('#scrim').hidden = !open; },
     page(view, d) { st[view].page = Math.max(0, st[view].page + Number(d)); render(); const m = $('#main'); if (m) m.scrollIntoView({ block: 'start' }); },
     task(id) {
@@ -3819,7 +3819,7 @@
     bell.hidden = !board; bn.textContent = String(wait); bn.hidden = !wait;
     bell.setAttribute('aria-label', `Website inbox, ${plural(wait, 'submission')} waiting on a first reply`);
     const ne = nextEvent();
-    $('#status').innerHTML = `<span class="live">${ne ? `Next · <b>${esc(ne.name)}</b> in ${plural(diff(NOW, ne.date), 'day')}` : 'No upcoming event'}</span>` + (L.sample ? '<span>Sample data // Draft for discussion // As of Sep 15, 2027</span>' : `<span><span id="save-state" role="status">${esc(window.LITC_SYNC.state())}</span> · <a href="/api/export" download>Download a backup</a> · <button type="button" class="lk" data-act="signout">Sign out</button></span>`);
+    $('#status').innerHTML = `<span class="live">${ne ? `Next · <b>${esc(ne.name)}</b> in ${plural(diff(NOW, ne.date), 'day')}` : 'No upcoming event'}</span>` + (L.sample ? '<span>Dummy data. Changes reset when you reload. Shown as of Sep 15, 2027</span>' : `<span><span id="save-state" role="status">${esc(window.LITC_SYNC.state())}</span> · <a href="/api/export" download>Download a backup</a> · <button type="button" class="lk" data-act="signout">Sign out</button></span>`);
   }
   function render(opt) {
     opt = opt || {};
@@ -4200,12 +4200,12 @@
     const outcome=y+n<4?'Vote open':y===2?'Talk and revote':y>=(d.kind==='Major'?4:3)?'Carried':'Did not carry';
     return `<article><p class="team-eyebrow">${esc(d.kind)} &nbsp; · &nbsp; ${d.result==='Vote open'?'Open vote':'Revote'}</p>
       <h3>${esc(d.what)}</h3><div class="team-tools">${votes.map((v,i)=>`<label>Seat ${i+1}<select id="vote-${d.id}-${i}" data-ballot="${d.id}|${i}">${['','Yes','No'].map(x=>teamOption(x,x||'—',v)).join('')}</select></label>`).join('')}</div>
-      <div class="team-line"><strong aria-live="polite">${outcome} · ${y} yes, ${n} no</strong><button class="lk" data-act="teamclear|${d.id}">Reset</button>${L.sample||y+n<4?'':`<button class="btn sm ember" data-act="votesave|${d.id}">Record this vote</button>`}</div></article>`;
+      <div class="team-line"><strong aria-live="polite">${outcome} · ${y} yes, ${n} no</strong><button class="lk" data-act="teamclear|${d.id}">Reset</button>${y+n<4?'':`<button class="btn sm ember" data-act="votesave|${d.id}">Record this vote</button>`}</div></article>`;
   };
   VIEWS.decisions=()=>{
     const html=vDecisions(),pending=L.decisions.filter(d=>['Vote open','Talk and revote'].includes(d.result)).reverse();
     if(!pending.length)return html;
-    return html.replace('</ul><div class="tw">',()=>`</ul><h2>${L.sample?'Try a vote':'Open votes'}</h2><p class="team-note">${L.sample?'These practice votes leave the decision log unchanged.':'Enter all four votes, then record the result.'}</p><div class="team-pairs">${pending.map(voteBox).join('')}</div><h2>Decision log</h2><div class="tw">`);
+    return html.replace('</ul><div class="tw">',()=>`</ul><h2>Open votes</h2><p class="team-note">Enter all four votes, then record the result.</p><div class="team-pairs">${pending.map(voteBox).join('')}</div><h2>Decision log</h2><div class="tw">`);
   };
   ACT.teamclear=id=>{delete ballots[id];render({keepScroll:true});};
   const teamReview=Object.fromEntries(teamStops.map(k=>[k,{rank:'Undecided',note:''}]));
@@ -4899,7 +4899,7 @@
         ${pdField('Phone','phone',o.phone,'tel')}${pdField('LinkedIn URL','linkedin',o.linkedin,'url')}</div>`)}
       ${profileGroup('With LiTC',`<div class="pd-grid">${pdSelect('Relationship owner','owner',o.owner,boardOpts(),!o.owner)}
         ${pdField('Main contact','contact',P[o.contact]?.email||'','text',!!o.contact,'list="rc-contacts" placeholder="Name or email in People"')}</div>${contactSuggestions()}${pdText('How we work together','partnership',o.partnership)}`)}
-      ${L.sample||!O[o.id]?'':profileGroup('Where it stands',`<div class="pd-grid">${pdField('Last ask','ask',o.ask)}${pdField('Their answer','answer',o.answer)}${pdField('Next step','next',o.next)}${pdField('Next step by','nextOn',o.nextOn?iso(o.nextOn):'','date')}</div>`)}
+      ${!O[o.id]?'':profileGroup('Where it stands',`<div class="pd-grid">${pdField('Last ask','ask',o.ask)}${pdField('Their answer','answer',o.answer)}${pdField('Next step','next',o.next)}${pdField('Next step by','nextOn',o.nextOn?iso(o.nextOn):'','date')}</div>`)}
       ${profileGroup('Profile review',reviewFields(o))}${pdEnd(o,'Save profile')}`;
   }
   document.addEventListener('submit',ev=>{

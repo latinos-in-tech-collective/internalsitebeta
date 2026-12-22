@@ -42,7 +42,7 @@ module.exports = async ({ browser, live, p }) => {
   await p.evaluate(() => { location.hash = 'partners'; }); const aff = await p.$eval('[data-open^="org:aff"]', e => e.dataset.open); await show(aff.replace('org', 'personedit')); await p.fill('[data-org-edit] [name=about]', 'A test fund'); await p.click('[data-org-edit] [type=submit]'); await settle(p); assert.equal(rows('affiliations')[0].about, 'A test fund');
 
   // Photo
-  await show('personedit:' + two.id); await p.setInputFiles('[name=portrait]', require('node:path').join(__dirname, '..', 'web', 'apple-touch-icon.png')); await p.click('[data-pd="edit"] [type=submit]'); await p.waitForTimeout(500); await settle(p); assert.match(rows('people')[1].portrait, /^data:image\/jpeg/);
+  await show('personedit:' + two.id); await p.setInputFiles('[name=portrait]', require('node:path').join(__dirname, '..', 'apple-touch-icon.png')); await p.click('[data-pd="edit"] [type=submit]'); await p.waitForTimeout(500); await settle(p); assert.match(rows('people')[1].portrait, /^data:image\/jpeg/);
 
   // Import a Luma export for the past event, with a duplicate, a declined guest, a no-show and a bad address
   await p.evaluate(() => { location.hash = 'add'; });

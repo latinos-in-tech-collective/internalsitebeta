@@ -6,7 +6,6 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "demo": "LITC_DEMO=1 node --disable-warning=ExperimentalWarning server/index.js",
     "set-password": "node --disable-warning=ExperimentalWarning server/set-password.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   }

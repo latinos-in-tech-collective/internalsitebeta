@@ -1,7 +1,10 @@
-/* Fixed lists the workspace uses: board members, categories, packages, forms and map shapes.
+/* Where the data comes from, and the fixed lists the workspace uses: board members, categories, packages, forms and map shapes.
    This is configuration, not member data. Change it here and restart. */
 'use strict';
 window.LITC_CONFIG = {
+  // null: show the dummy data in sample-data.js. To use a database, put the address of its API here.
+  // boot.js lists the calls it makes.
+  api: null,
   // The four accounts. Ids must match server/auth.js.
   BOARD: [
     {"id":"rob","name":"Rob Cecil","first":"Rob"},

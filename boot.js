@@ -1,5 +1,11 @@
 'use strict';
-/* Loads the workspace, starts app.js, then keeps the browser and the server in step.
+/* Loads the workspace and starts app.js. With config.js `api` set to null it uses sample-data.js and nothing is
+   saved. With an address there, it loads from that API and keeps the browser and the database in step:
+     GET  {api}/state              { user, rev, records: [{ c, id, body, rev }] }
+     GET  {api}/changes?since=REV  { rev, records } changed after that revision, deleted ones with body null
+     POST {api}/changes            { changes: [{ c, id, body, base }] } answered by { saved, conflicts }
+     POST {api}/logout
+   server/ is a working example of that API.
    app.js edits plain objects in memory. After each interaction this file compares them with what the
    server last had and sends only the records that changed, so app.js never has to call "save". */
 (() => {
@@ -98,7 +104,7 @@
 
   class SignedOut extends Error {}
   async function api(path, body) {
-    const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    const r = await fetch(CFG.api + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
     if (r.status === 401) throw new SignedOut();
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `The server answered ${r.status}.`);
     return r.json();
@@ -121,7 +127,7 @@
     sending = true; setState('Saving…');
     try {
       const sent = new Map(changes.map(x => [keyOf(x.c, x.id), x]));
-      const { saved, conflicts } = await api('/api/changes', { changes: changes.map(({ c, id, body, base: b }) => ({ c, id, body, base: b })) });
+      const { saved, conflicts } = await api('/changes', { changes: changes.map(({ c, id, body, base: b }) => ({ c, id, body, base: b })) });
       for (const s of saved) { const k = keyOf(s.c, s.id), x = sent.get(k); base.set(k, s.rev); if (x.body === null) known.delete(k); else known.set(k, x.json); }
       if (conflicts.length) {
         conflicts.forEach(apply); hooks.index(); hooks.refresh();
@@ -139,7 +145,7 @@
     // Wait while a form is open: taking in a newer version now would let the form save over it unnoticed.
     if (!hooks || sending || document.hidden || hooks.busy()) return;
     try {
-      const { rev, records } = await api('/api/changes?since=' + lastRev);
+      const { rev, records } = await api('/changes?since=' + lastRev);
       if (sending || hooks.busy()) return;
       const news = records.filter(r => r.rev > (base.get(keyOf(r.c, r.id)) || 0));
       if (news.length) {
@@ -169,7 +175,7 @@
       await push();
       if (pending().length && !confirm('Some changes are not saved yet. Sign out anyway?')) return;
       hooks = null; clearTimeout(timer);
-      try { await api('/api/logout', {}); } catch { /* already signed out */ }
+      try { await api('/logout', {}); } catch { /* already signed out */ }
       location.replace('/login');
     },
   };
@@ -182,11 +188,11 @@
   }).observe(document, { childList: true, subtree: true });
 
   async function start() {
-    const r = await fetch('/api/state');
+    if (!CFG.api) { await load('sample-data.js'); Object.assign(window.LITC, { sample: true, newId }); await load('app.js'); return; }
+    const r = await fetch(CFG.api + '/state');
     if (r.status === 401) { location.replace('/login'); return; }
     if (!r.ok) throw new Error('The server answered ' + r.status);
     const data = await r.json();
-    if (data.demo) { await load('sample-data.js'); Object.assign(window.LITC, { sample: true, newId }); await load('app.js'); return; }
     L = window.LITC = { ...CFG, sample: false, me: data.user, newId, TODAY: midnight(), D, add, diff, KEY: {}, yousaid: [], pastShifts: [], pastRoles: [], budgets: {}, REPORTS: {}, boards: {} };
     for (const c in KEY) L[c] = [];
     lastRev = data.rev;

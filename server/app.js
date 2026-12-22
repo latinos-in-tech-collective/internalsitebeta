@@ -1,12 +1,12 @@
 'use strict';
-// The whole server: sign-in, the record API and the files in web/. No dependencies.
+// The whole server: sign-in, the record API and the site's files. No dependencies.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
 const { auth, same, MEMBERS, MIN_PASSWORD, SESSION_MS } = require('./auth');
 
-const WEB = path.join(__dirname, '..', 'web');
+const WEB = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 // Everything the browser may ask for. Files not listed here do not exist as far as visitors can tell.
 const PUBLIC = new Set(['login.html', 'login.js', 'mark.svg', 'favicon-32.png', 'apple-touch-icon.png']);
@@ -34,9 +34,9 @@ function validChanges(list) {
     (ch.body === null || (typeof ch.body === 'object' && ch.body !== undefined)));
 }
 
-function createApp({ file, setupCode = '', secure = true, demo = false, trustProxy = false }) {
-  const store = demo ? null : openDb(file);
-  const users = demo ? null : auth(store.db);
+function createApp({ file, setupCode = '', secure = true, trustProxy = false }) {
+  const store = openDb(file);
+  const users = auth(store.db);
 
   const base = {
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
@@ -56,7 +56,9 @@ function createApp({ file, setupCode = '', secure = true, demo = false, trustPro
 
   function serveFile(res, name) {
     res.writeHead(200, { ...base, 'Cache-Control': 'no-cache', 'Content-Type': TYPES[path.extname(name)] });
-    fs.createReadStream(path.join(WEB, name)).pipe(res);
+    // On this server the site reads the database here instead of the dummy data.
+    if (name === 'config.js') return res.end(fs.readFileSync(path.join(WEB, name), 'utf8') + "window.LITC_CONFIG.api = '/api';\n");
+    fs.createReadStream(path.join(name.startsWith('login.') ? __dirname : WEB, name)).pipe(res);
   }
 
   async function signIn(req, res, first) {
@@ -81,12 +83,6 @@ function createApp({ file, setupCode = '', secure = true, demo = false, trustPro
     const url = new URL(req.url, 'http://workspace');
     const p = url.pathname, m = req.method;
     if (p === '/healthz') return send(res, 200, { ok: true });
-    if (demo) {
-      if (m !== 'GET') return send(res, 405, { error: 'The demo does not save.' });
-      if (p === '/api/state') return send(res, 200, { demo: true });
-      const name = p === '/' ? 'index.html' : p.slice(1);
-      return PRIVATE.has(name) || PUBLIC.has(name) || name === 'sample-data.js' ? serveFile(res, name) : send(res, 404, { error: 'Not found.' });
-    }
     if (m !== 'GET' && m !== 'POST') return send(res, 405, { error: 'Not allowed.' });
     if (m === 'POST' && req.headers.origin) {
       let host = ''; try { host = new URL(req.headers.origin).host; } catch { /* refused below */ }
@@ -127,7 +123,7 @@ function createApp({ file, setupCode = '', secure = true, demo = false, trustPro
     if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.' }, { Connection: 'close' });
     else res.destroy();
   }));
-  server.on('close', () => store?.close());
+  server.on('close', () => store.close());
   return { server, store, users };
 }
 

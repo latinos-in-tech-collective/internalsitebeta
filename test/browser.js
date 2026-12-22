@@ -1,7 +1,8 @@
 'use strict';
 // Optional browser check: npm i --no-save playwright && node test/browser.js
-// Opens every screen in the demo, in an empty workspace, and after adding one of everything.
+// Opens every screen as GitHub Pages serves it (plain files under /internalsitebeta/, no server), in an empty workspace, and after adding one of everything.
 const assert = require('node:assert/strict');
+const fs = require('node:fs'), http = require('node:http'), path = require('node:path');
 const { chromium } = require('playwright');
 const { createApp } = require('../server/app');
 const PASS = 'correct horse battery', CODE = 'a-long-setup-code';
@@ -9,6 +10,21 @@ const BAD = /\bNaN\b|undefined|Invalid Date|Infinity|\[object|\bnull\b/;
 const errors = [];
 
 async function serve(opts) { const a = createApp({ file: ':memory:', setupCode: CODE, secure: false, ...opts }); await new Promise(r => a.server.listen(0, '127.0.0.1', r)); a.url = `http://127.0.0.1:${a.server.address().port}`; return a; }
+async function staticSite() {
+  const root = path.join(__dirname, '..'), missing = [], types = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const server = http.createServer((q, r) => { const u = q.url.split('?')[0], f = u.startsWith('/internalsitebeta/') && path.join(root, u.slice(18) || 'index.html');
+    if (q.method !== 'GET' || !f || !fs.existsSync(f)) { missing.push(q.method + ' ' + u); r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); });
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); return { server, missing, url: `http://127.0.0.1:${server.address().port}/internalsitebeta/` };
+}
+// The controls that change a record work on the dummy data too.
+async function dummySteps(p) {
+  const at = v => p.evaluate(x => { location.hash = x; }, v), L = f => p.evaluate(f);
+  await at('sponsors'); await p.locator('tr[data-open^="deal:"]').first().click(); await p.selectOption('[data-status^="deal"]', 'Received'); assert.equal(await L(() => document.querySelector('[data-status^="deal"]').value), 'Received'); await p.click('#drawer-x');
+  await at('feedback'); await p.locator('[data-act^="tellack"]').first().click(); await at('privacy'); await p.locator('[data-act^="privdone"]').first().click();
+  await at('budgets'); await p.click('[data-act^="new|budget"]'); await p.fill('#nf-p0', '777'); await p.click('[data-newform] button[type=submit]'); assert.ok(await L(() => Object.values(LITC.budgets).some(b => b.planned[0] === 777)));
+  await at('calendar'); await p.click('[data-act="new|event"]'); await p.fill('#nf-name', 'Dummy event'); await p.fill('#nf-place', 'Somewhere'); await p.click('[data-newform] button[type=submit]'); assert.ok(await L(() => LITC.EVENTS.some(e => e.name === 'Dummy event')));
+  const n = await L(() => LITC.people.length); await at('add'); await p.click('[data-act="csvsample"]'); await p.click('[data-act="csvimport"]'); assert.equal(await L(() => LITC.people.length), n + 3); await p.click('#toast-undo'); assert.equal(await L(() => LITC.people.length), n);
+}
 async function open(browser, where, size) { const c = await browser.newContext({ viewport: size || { width: 1360, height: 900 } }), p = await c.newPage(); p.on('pageerror', e => errors.push(`${where}: ${e.stack.split('\n').slice(0, 3).join(' ')}`)); p.on('console', m => { if (m.type() === 'error' && !/status of 40[19]/.test(m.text())) errors.push(`${where} console: ${m.text()}`); }); return p; }
 async function join(p, url, user) { await p.goto(url + '/login'); await p.click('#alt'); await p.selectOption('#user', user); await p.fill('#code', CODE); await p.fill('#password', PASS); await p.click('#go'); await p.waitForSelector('#nav a', { state: 'attached' }); }
 async function everyScreen(p, where) {
@@ -39,11 +55,12 @@ module.exports = { serve, open, join, everyScreen, add, saved, day, errors, chro
 
 if (require.main === module) (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-  const demo = await serve({ demo: true }); let p = await open(browser, 'demo'); await p.goto(demo.url); await p.waitForSelector('#nav a', { state: 'attached' }); await everyScreen(p, 'demo');
+  const pages = await staticSite(); let p = await open(browser, 'pages'); await p.goto(pages.url); await p.waitForSelector('#nav a', { state: 'attached' }); await everyScreen(p, 'pages'); await dummySteps(p); await everyScreen(p, 'pages after edits');
+  assert.deepEqual(pages.missing, [], 'every file Pages needs is there');
   const live = await serve(); p = await open(browser, 'live'); await join(p, live.url, 'rob'); await everyScreen(p, 'empty');
   await require('./browser-steps')({ browser, live, p });
   await browser.close();
-  for (const a of [demo, live]) { a.server.close(); a.server.closeAllConnections(); }
+  for (const a of [pages, live]) { a.server.close(); a.server.closeAllConnections(); }
   if (errors.length) { console.error([...new Set(errors)].join('\n')); process.exit(1); }
   console.log('Every screen opened cleanly.');
 })().catch(e => { console.error([...new Set(errors)].join('\n')); console.error(e); process.exit(1); });
