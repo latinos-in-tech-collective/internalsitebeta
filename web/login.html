@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · LiTC workspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="mark.svg">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#E3E3DF;color:#2A2A2A;font:16px/1.5 "Inter Tight","Helvetica Neue",Arial,system-ui,sans-serif}
+main{width:100%;max-width:400px;background:#F5F5F2;border:1px solid #D9D9D4;border-radius:16px;padding:28px}
+img{width:48px;height:48px;border-radius:11px;display:block}
+h1{margin:16px 0 4px;font-size:28px;line-height:1.1;letter-spacing:-.04em}
+p{margin:0 0 16px;color:#5A5A57}
+label{display:block;margin:0 0 14px;font-size:14px;font-weight:600}
+input,select{display:block;width:100%;min-height:44px;margin-top:5px;padding:9px 12px;font:inherit;font-size:16px;color:inherit;background:#FBFBF9;border:1.5px solid #B5B5B0;border-radius:10px}
+button{font:600 15px/1.2 inherit;font-family:inherit;cursor:pointer}
+.go{width:100%;min-height:46px;border:0;border-radius:10px;background:#2A2A2A;color:#F5F5F2}
+.go:disabled{opacity:.5}
+.alt{margin-top:16px;padding:4px 0;border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid #2A2A2A;outline-offset:2px}
+.err{color:#B91C1C;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <img src="mark.svg" alt="">
+  <h1 id="title">Sign in</h1>
+  <p id="intro">The Latinos in Tech Collective workspace is for the E-Board.</p>
+  <form id="form">
+    <label>Name<select name="user" id="user" required></select></label>
+    <label id="code-l" hidden>Setup code<input name="code" id="code" autocomplete="off"></label>
+    <label>Password<input name="password" id="password" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="err" role="alert" hidden></p>
+    <button class="go" id="go">Sign in</button>
+  </form>
+  <button class="alt" id="alt" type="button" hidden>First time here? Set your password</button>
+</main>
+<script src="login.js"></script>
+</body>
+</html>
