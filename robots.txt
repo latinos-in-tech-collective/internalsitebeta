@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://latinos-in-tech-collective.github.io/sitemap.xml
