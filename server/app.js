@@ -11,8 +11,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // Everything the browser may ask for. Files not listed here do not exist as far as visitors can tell.
 const PUBLIC = new Set(['login.html', 'login.js', 'mark.svg', 'favicon-32.png', 'apple-touch-icon.png']);
 const PRIVATE = new Set(['index.html', 'boot.js', 'app.js', 'config.js']);
-const COLLECTIONS = new Set(['EVENTS', 'VENUES', 'people', 'pathway', 'orgs', 'deals', 'intros', 'talent', 'calls', 'shifts', 'pastShifts',
-  'pastRoles', 'surveys', 'yousaid', 'tellus', 'inbox', 'actions', 'decisions', 'privacy', 'projects', 'tasks', 'hours',
+const COLLECTIONS = new Set(['EVENTS', 'VENUES', 'people', 'pathway', 'orgs', 'deals', 'intros', 'talent', 'calls', 'shifts',
+  'surveys', 'tellus', 'inbox', 'actions', 'decisions', 'privacy', 'projects', 'tasks', 'hours',
   'REPORTS', 'budgets', 'activity', 'affiliations', 'lists', 'cards']);
 const MAX_BODY = 12 * 1024 * 1024;
 const COOKIE = 'litc_session';

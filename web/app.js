@@ -2480,7 +2480,7 @@
         { h: 'Spent of plan', f: r => `${bar(r.ac / r.pl)}<small>${r.e.date < NOW ? 'Spent' : 'Committed so far'}: ${pct(r.ac, r.pl)}%</small>` },
         { h: 'Event sponsors', n: true, f: r => money(r.sp) },
       ], rows, r => 'bud:' + r.e.id) +
-      `<h2>${esc(sel.e.name)}, line by line</h2>` +
+      `<div class="sec-h"><h2>${esc(sel.e.name)}, line by line</h2>${L.sample ? '' : `<button type="button" class="btn sm" data-act="new|budget|${sel.e.id}">Edit this budget</button>`}</div>` +
       tbl([
         { h: 'Line', f: i => esc(L.BUDGET_LINES[i]) },
         { h: 'Planned', n: true, f: i => money(b.planned[i]) },
@@ -2566,8 +2566,8 @@
         { h: 'From', f: f => f.anon ? 'Anonymous' : esc(P[f.pid].name) },
         { h: 'Owner', f: f => esc(who(f.owner)) },
         { h: 'Status', f: f => f.status === 'New' ? pill('New', 't-attention') : esc(f.status) },
-        { h: 'Acknowledged', f: f => f.ack ? `${fd(f.ack)}<small>${plural(diff(f.on, f.ack), 'day')}</small>` : `<span class="mut">${esc(dueText(add(f.on, 3)))}</span>` },
-        { h: 'Answered', f: f => f.ans ? `${fd(f.ans)}<small>${plural(diff(f.on, f.ans), 'day')}</small>` : '' },
+        { h: 'Acknowledged', f: f => f.ack ? `${fd(f.ack)}<small>${plural(diff(f.on, f.ack), 'day')}</small>` : `<span class="mut">${esc(dueText(add(f.on, 3)))}</span>${L.sample ? '' : ` <button type="button" class="btn sm" data-act="tellack|${f.id}">Mark acknowledged</button>`}` },
+        { h: 'Answered', f: f => f.ans ? `${fd(f.ans)}<small>${plural(diff(f.on, f.ans), 'day')}</small>` : L.sample ? '' : `<button type="button" class="btn sm" data-act="tellans|${f.id}">Mark answered</button>` },
       ], L.tellus.slice().sort((a, b) => b.on - a.on)) +
       (!L.yousaid.length ? '' : `<h2>You said, we did</h2><p class="mut">This list goes into the yearly report.</p><ul class="said">${L.yousaid.map(([a, b, c]) => `<li><span><b>${esc(a)}</b><span class="s mut">${esc(b)}</span></span><span>${esc(c)}</span></li>`).join('')}</ul>`);
   }
@@ -2619,7 +2619,7 @@
         { h: 'Person', f: r => pl(r.pid) },
         { h: 'Owner', f: r => esc(who(r.owner)) },
         { h: 'Due', f: r => r.status === 'Done' ? esc(fd(r.due)) : pill(dueText(r.due), '') },
-        { h: 'Status', f: r => r.status === 'Done' ? `Done ${fd(r.closed)}<small>${plural(diff(r.on, r.closed), 'day')}</small>` : pill('Open', 't-attention') },
+        { h: 'Status', f: r => r.status === 'Done' ? `Done ${fd(r.closed)}<small>${plural(diff(r.on, r.closed), 'day')}</small>` : pill('Open', 't-attention') + (L.sample ? '' : ` <button type="button" class="btn sm" data-act="privdone|${r.id}">Mark done</button>`) },
       ], L.privacy);
   }
 
@@ -3003,21 +3003,23 @@
     },
     event: {
       title: 'Add an event', kick: 'Calendar',
-      note: 'Main events come from the year plan. This is for an event a lead runs, like a running club or a company tour. Its RSVPs and check-ins come from Luma.',
+      note: L.sample ? 'Main events come from the year plan. This is for an event a lead runs, like a running club or a company tour. Its RSVPs and check-ins come from Luma.' : 'Past events are welcome too. After an event, import its Luma guest list to record who came.',
       fields: () => [
         { k: 'name', l: 'Event name', req: true },
-        { k: 'date', l: 'Date', t: 'date', min: iso(NOW), v: iso(add(NOW, 21)), req: true },
+        ...(L.sample ? [] : [{ k: 'kind', l: 'Kind', t: 'select', o: [['Main', 'Main event'], ['Community-run', 'Community-run']], v: 'Main', ph: false }]),
+        { k: 'date', l: 'Date', t: 'date', min: L.sample ? iso(NOW) : null, v: iso(add(NOW, 21)), req: true },
         { k: 'time', l: 'Time', v: '6 to 8pm', req: true },
         { k: 'place', l: 'Place', list: 'dl-venues', req: true, hint: 'Pick a venue from the list or type a place.' },
-        { k: 'lead', l: 'Event lead', t: 'select', o: L.people.filter(p => p.stage === 'Lead').map(p => [p.id, p.name]), req: true },
+        ...(L.sample ? [] : [{ k: 'b1', l: 'Board lead', t: 'select', o: boardOpts(), req: true, v: L.me.id }, { k: 'b2', l: 'Second board lead', t: 'select', o: boardOpts(), ph: 'None' }]),
+        { k: 'lead', l: 'Event lead', t: 'select', o: L.people.filter(p => p.stage === 'Lead' || (!L.sample && p.stage === 'Volunteer')).map(p => [p.id, p.name]), req: !!L.sample, ph: L.sample ? '' : 'None yet' },
         { k: 'about', l: 'What it is', t: 'textarea', full: true },
       ],
       save(v) {
-        const d = toDate(v.date); if (!d || d < NOW) return { err: 'Pick a date from today on.' };
+        const d = toDate(v.date); if (!d || (L.sample && d < NOW)) return { err: L.sample ? 'Pick a date from today on.' : 'Pick a date.' };
         const ven = L.VENUES.find(x => x.name.toLowerCase() === v.place.toLowerCase());
-        const e = Object.assign({}, { id: L.newId('c'), name: v.name, kind: 'Community-run', date: d, time: v.time, venue: ven ? ven.id : null, place: ven ? '' : v.place, lead: v.lead, about: v.about || '', guests: [], returning: 0, rsvp: 0, ci: 0 });
+        const e = Object.assign({}, { id: L.newId('c'), name: v.name, kind: v.kind || 'Community-run', ...(v.b1 ? { pair: distinct([v.b1, v.b2].filter(Boolean)) } : {}), date: d, time: v.time, venue: ven ? ven.id : null, place: ven ? '' : v.place, lead: v.lead || null, about: v.about || '', guests: [], returning: 0, rsvp: 0, ci: 0 });
         L.EVENTS.push(e); E[e.id] = e;
-        return { msg: `${e.name} is on the calendar for ${fdw(d)}, led by ${P[v.lead].name}.`, undo: () => { L.EVENTS.splice(L.EVENTS.indexOf(e), 1); delete E[e.id]; }, go: ['open:event:' + e.id, 'Open it'], what: `Event: ${e.name}` };
+        return { msg: `${e.name} is on the calendar for ${fdy(d)}. ${runBy(e)}.`, undo: () => { L.EVENTS.splice(L.EVENTS.indexOf(e), 1); delete E[e.id]; }, go: ['open:event:' + e.id, 'Open it'], what: `Event: ${e.name}` };
       },
     },
     task: {
@@ -3108,6 +3110,27 @@
       },
     },
   };
+  NEWF.budget = {
+    title: 'Edit a budget', kick: 'Budgets', note: id => `${E[id]?.name || ''}. Planned and actual cost for each line, in dollars.`,
+    fields: id => { const b = budgetOf(id); return [{ k: 'event', l: 'Event', t: 'select', o: mainEvents().map(e => [e.id, e.name]), v: id, ph: false, full: true }]
+      .concat(L.BUDGET_LINES.flatMap((l, i) => [{ k: 'p' + i, l: l + ', planned', t: 'number', min: 0, v: b.planned[i] }, { k: 'a' + i, l: l + ', actual', t: 'number', min: 0, v: b.actual[i] }])); },
+    save(v) {
+      const was = L.budgets[v.event], n = k => L.BUDGET_LINES.map((_, i) => Math.max(0, Number(v[k + i]) || 0));
+      L.budgets[v.event] = { planned: n('p'), actual: n('a') }; st.budgets.event = v.event;
+      return { msg: `Saved the budget for ${E[v.event].name}.`, undo: () => { if (was) L.budgets[v.event] = was; else delete L.budgets[v.event]; }, go: ['budgets', 'Open Budgets'], what: `Budget: ${E[v.event].name}` };
+    },
+  };
+  NEWF.privacy = {
+    title: 'Log a privacy request', kick: 'Privacy and consent', note: 'Someone asked to see, fix or delete their information.',
+    fields: () => [{ k: 'person', l: 'Person', list: 'dl-people', req: true, full: true }, { k: 'kind', l: 'Request', t: 'select', o: ['See my data', 'Fix my data', 'Delete my data'], req: true }, { k: 'on', l: 'Received', t: 'date', v: iso(NOW), max: iso(NOW), req: true }, { k: 'owner', l: 'Owner', t: 'select', o: boardOpts(), req: true, v: L.me?.id || '' }],
+    save(v) {
+      const p = findPerson(v.person); if (!p) return { err: 'Pick someone from People.' };
+      const on = toDate(v.on) || NOW, r = { id: L.newId('r'), on, kind: v.kind, owner: v.owner, status: 'Open', closed: null, due: add(on, 30), pid: p.id };
+      L.privacy.push(r);
+      return { msg: `Logged for ${who(v.owner)}, due ${fd(r.due)}.`, undo: () => { L.privacy.splice(L.privacy.indexOf(r), 1); }, go: ['privacy', 'Open Privacy'], what: `Privacy request: ${v.kind}` };
+    },
+  };
+  if (!L.sample) HEAD_ACTS.privacy = [['new', 'privacy', 'Log a request']];
   function saveForm(form) {
     const F = NEWF[form.dataset.newform], err = $('#nf-err');
     const bad = [...form.elements].find(el => el.willValidate && !el.checkValidity());
@@ -3151,7 +3174,7 @@
     if (ei < 0) return `<p class="ferr">${esc(c.name)} has no email column. Email is how we match people, so add one and try again.</p>`;
     const ni = H.findIndex(h => /^\s*(full\s*)?name\s*$/i.test(h)), fi = H.findIndex(h => /first/i.test(h)), li = H.findIndex(h => /last/i.test(h));
     const nameOf = r => ni >= 0 ? r[ni] || '' : [fi >= 0 ? r[fi] : '', li >= 0 ? r[li] : ''].join(' ').trim();
-    const res = c.rows.map(r => { const e = String(r[ei] || '').trim().toLowerCase(); const p = e ? L.people.find(x => x.email === e) : null; return { name: nameOf(r).trim() || e || 'No name', e, p }; });
+    const res = c.rows.map(r => { const e = String(r[ei] || '').trim().toLowerCase(); const p = e ? L.people.find(x => x.email === e) : null; return { name: nameOf(r).trim() || e || 'No name', e: L.sample || /^\S+@\S+\.\S+$/.test(e) ? e : '', p }; });
     const matched = res.filter(x => x.p).length, noEmail = res.filter(x => !x.e).length, fresh = res.length - matched - noEmail;
     const goes = h => /e-?mail/i.test(h) ? ['people.email', 'The match key'] : /first/i.test(h) ? ['people.first_name', ''] : /last/i.test(h) ? ['people.last_name', ''] : /name/i.test(h) ? ['people.name', ''] : /check|attend|time/i.test(h) ? ['check_ins.checked_in_at', 'One check-in per row'] : /org|company|school|employer/i.test(h) ? ['people.organization', ''] : /status|rsvp|ticket/i.test(h) ? ['check_ins.status', ''] : ['', 'Not mapped, so it is skipped'];
     return `<div class="csvr"><p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(c.name)}${c.sample ? ' · sample file' : ''}</p>
@@ -3159,7 +3182,43 @@
       <h3>Columns</h3>${tbl([{ h: 'Column in the file', f: r => `<b>${esc(r[0])}</b>` }, { h: 'Example', f: r => esc((c.rows[0] || [])[r[1]] || '') }, { h: 'Goes to', f: r => { const [k, note] = goes(r[0]); return `${k ? `<code>${esc(k)}</code>` : ''}${note ? `<small>${esc(note)}</small>` : ''}`; } }], H.map((h, i) => [h, i]))}
       <h3>First rows</h3>${tbl([{ h: 'Name', f: x => `<b>${esc(x.name)}</b>` }, { h: 'Email', f: x => esc(x.e || 'None') }, { h: 'What happens', f: x => x.p ? `Matches ${esc(x.p.name)}<small>${esc(x.p.stage)} · ${plural(x.p.ci, 'check-in')} so far</small>` : x.e ? pill('New contact', 't-upcoming') : pill('Skipped: no email', 't-attention') }], res.slice(0, 8))}
       ${res.length > 8 ? `<p class="mut s">And ${plural(res.length - 8, 'more row')}.</p>` : ''}
+      ${L.sample ? '' : `<div class="form"><div class="field full"><label for="csv-event">Which event is this list for?</label><select id="csv-event"><option value="">None, only add the people</option>${L.EVENTS.slice().sort((a, b) => b.date - a.date).map(e => `<option value="${esc(e.id)}">${esc(e.name)}, ${fdy(e.date)}</option>`).join('')}</select><span class="hint">For a past event, a “checked in” column decides who came. Without one, everyone on the list counts as checked in. For an upcoming event, the list sets the RSVP count. New contacts start with no permission to email them recorded.</span></div></div>`}
       <div class="nform-a"><button type="button" class="btn ember" data-act="csvimport">Import ${plural(res.length, 'row')}</button><button type="button" class="btn" data-act="csvclear">Clear</button></div></div>`;
+  }
+  // Adds the file's people, matched by email, and records who came if an event is chosen.
+  function importCSV() {
+    const c = csvState; if (!c || !c.rows) return;
+    const col = re => c.head.findIndex(h => re.test(h));
+    const ei = col(/e-?mail/i), ni = col(/^\s*(full[\s_]*)?name\s*$/i), fi = col(/first/i), li = col(/last/i), oi = col(/^(org|company|school|employer)/i), phone = col(/phone/i);
+    const ci = col(/check/i), ap = col(/approval|status/i), ev = E[$('#csv-event')?.value] || null;
+    const cell = (r, i) => i >= 0 ? String(r[i] || '').trim() : '';
+    const made = [], touched = new Map(), seen = new Set(), before = ev && { guests: ev.guests.slice(), returning: ev.returning, rsvp: ev.rsvp, ci: ev.ci };
+    let rsvps = 0, came = 0, skipped = 0;
+    for (const r of c.rows) {
+      const email = cell(r, ei).toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { skipped++; continue; }
+      if (seen.has(email)) continue;
+      seen.add(email);
+      const name = cell(r, ni) || [cell(r, fi), cell(r, li)].filter(Boolean).join(' ') || email.split('@')[0];
+      const { p, isNew } = personFor(name, email, { org: cell(r, oi) || null, phone: cell(r, phone), found: ev ? ev.name : 'Imported list', formOnly: false, owner: L.me.id, joined: ev && ev.date < NOW ? ev.date : NOW });
+      if (isNew) made.push(p); else if (!touched.has(p)) touched.set(p, { checkins: p.checkins.slice(), ci: p.ci, stage: p.stage, lastSeen: p.lastSeen });
+      if (!ev || /declin|reject|cancel|invited|not[ _]going/i.test(cell(r, ap))) continue;
+      rsvps++;
+      const here = ev.date <= NOW && (ci < 0 || !/^(|no|false|0|n\/a)$/i.test(cell(r, ci)));
+      if (!here || p.checkins.includes(ev.id)) continue;
+      came++;
+      if (p.ci > 0) ev.returning++;
+      p.checkins = p.checkins.concat(ev.id); p.ci++; ev.guests.push(p.id);
+      if (!p.lastSeen || p.lastSeen < ev.date) p.lastSeen = ev.date;
+      if (['Contact', 'Attendee', 'Regular'].includes(p.stage)) p.stage = p.ci >= 3 ? 'Regular' : 'Attendee';
+    }
+    if (ev) ev.rsvp = Math.max(ev.rsvp || 0, rsvps);
+    csvState = null; kbInit(); render({ keepScroll: true });
+    toast(`Added ${plural(made.length, 'person', 'people')} and matched ${touched.size}.${ev ? ` ${ev.date <= NOW ? `${plural(came, 'check-in')} recorded` : `${plural(rsvps, 'RSVP')} counted`} for ${ev.name}.` : ''}${skipped ? ` Skipped ${plural(skipped, 'row')} without a working email.` : ''}`, () => {
+      for (const p of made) { const i = L.people.indexOf(p); if (i >= 0) L.people.splice(i, 1); delete P[p.id]; }
+      for (const [p, was] of touched) Object.assign(p, was);
+      if (ev) Object.assign(ev, before);
+    }, ['people', 'Open People']);
   }
   function showCSV() { const o = $('#csv-out'); if (o) o.innerHTML = csvView(); }
   function readCSV(file) {
@@ -3177,8 +3236,8 @@
     const src = (ic, t, p, meta, btn) => `<article class="src"><div class="src-h">${icon(ic)}<h3>${esc(t)}</h3></div><p>${esc(p)}</p><p class="src-m">${esc(meta)}</p>${btn}</article>`;
     const mine = ADDED.slice(0, 8).map(a => ({ ic: 'plus', c: 'e', text: a.what, meta: 'Added by hand on this page', when: 'Just now', attr: goAttr(a.go) }));
     const web = ib.slice(0, Math.max(0, 8 - mine.length)).map(x => ({ ic: 'form', c: 'b', text: `${FORM[x.form].name}: ${P[x.pid] ? P[x.pid].name : 'a visitor'}`, meta: `Website form · ${who(x.owner)} follows up`, when: whenTxt(x.at), attr: P[x.pid] ? `data-open="person:${x.pid}"` : 'data-go="inbox"' }));
-    return head('Add and import', 'Most information arrives on its own, from our website forms and Luma. The rest goes in by hand with New, or from a spreadsheet.') +
-      `<h2>Where it comes from</h2><div class="srcs">
+    return head('Add and import', L.sample ? 'Most information arrives on its own, from our website forms and Luma. The rest goes in by hand with New, or from a spreadsheet.' : 'Add people and records by hand, log a website form, or import a spreadsheet such as a Luma guest list.') +
+      `<h2>Where it comes from</h2>${L.sample ? '' : '<p class="mut">The website forms still go to their own spreadsheet. Until they are connected, log each one here.</p>'}<div class="srcs">
         ${src('form', 'Website forms', 'Every form on our public site. Each one finds or creates the person by email and makes a follow-up with an owner and a due date.', `${ib.length}${L.sample ? ' in the last three weeks' : ' so far'}, ${today} today`, `<button type="button" class="btn sm" data-go="site">${L.sample ? 'Send a test form' : 'Log a form'}</button>`)}
         ${!L.sample ? '' : src('sync', 'Luma', 'RSVPs and check-ins sync every night. Each check-in goes on the person’s record and counts toward their stage.', `Last sync: ${syncAt}`, `<button type="button" class="btn sm" data-act="luma">${icon('sync')}Sync now</button>`)}
         ${src('talent', 'Talent form', 'Applications to a call and sign-ups for the event roster. Each one fills in a full record: how to reach them, what they do and what they want to do with us.', `${plural(openCalls, 'open call')} · ${L.talent.length} on the roster`, '<button type="button" class="btn sm" data-go="talent">See what it sends us</button>')}
@@ -3188,7 +3247,7 @@
       <h2>Add by hand</h2><p class="mut">The same forms open from New at the top of every page, and from the button on each page.</p>
       <div class="qa">${NEW_ITEMS.map(([k, t, s]) => `<button type="button" data-act="new|${k}">${icon(NEW_ICON[k])}<b>${esc(t)}</b><span>${esc(s)}</span></button>`).join('')}</div>
       <h2>Import a spreadsheet</h2><p class="mut">For a sign-in sheet, an old contact list or an export from another tool. People are matched by email, so nobody goes in twice, and you see every match before anything is saved.</p>
-      <div class="drop" id="drop">${icon('upload')}<p><b>Drop a CSV file here, or choose one</b></p><p class="s mut">The file stays in your browser. This demo only previews the match.</p><div class="drop-a"><label class="btn fpick">Choose a CSV file<input type="file" id="csv-in" accept=".csv,text/csv"></label><button type="button" class="btn" data-act="csvsample">Try a sample sign-in sheet</button></div></div>
+      <div class="drop" id="drop">${icon('upload')}<p><b>Drop a CSV file here, or choose one</b></p><p class="s mut">${L.sample ? 'The file stays in your browser. This demo only previews the match.' : 'You see every match before anything is saved. A Luma guest list export works as it is.'}</p><div class="drop-a"><label class="btn fpick">Choose a CSV file<input type="file" id="csv-in" accept=".csv,text/csv"></label>${L.sample ? '<button type="button" class="btn" data-act="csvsample">Try a sample sign-in sheet</button>' : ''}</div></div>
       <div id="csv-out" aria-live="polite">${csvView()}</div>
       <h2>Recently added</h2><ul class="feed">${mine.concat(web).map(feedLi).join('')}</ul>
       <p class="more"><button type="button" class="lk" data-go="data">See the tables all of this writes to</button></p>`;
@@ -3324,6 +3383,7 @@
   // ---------- Drawers ----------
   const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const yesNo = b => b ? 'Yes' : 'No';
+  const stepSelect = (label, key, opts, val) => L.sample ? '' : `<p><label>${esc(label)}<select data-status="${key}">${opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select></label></p>`;
   const DR = {
     person(id) {
       const p = P[id]; if (!p) return '';
@@ -3403,19 +3463,19 @@
     },
     call(id) {
       const c = L.calls.find(x => x.id === id); if (!c) return '';
-      return `<p class="mut s">${eventOpening(c)?'Call for event talent':'Project opportunity'} · ${esc(c.status)}</p><h2>${esc(c.tag)}</h2>` + kv([['For', esc(callFor(c))], ['Pay', esc(c.pay + (c.budget ? ', ' + money(c.budget) : ''))], ['Deadline', c.deadline ? esc(fdy(c.deadline)) : 'Open until filled'], ['Booked', `${c.booked} of ${c.need}`]]) +
+      return `<p class="mut s">${eventOpening(c)?'Call for event talent':'Project opportunity'} · ${esc(c.status)}</p><h2>${esc(c.tag)}</h2>` + kv([['For', esc(callFor(c))], ['Pay', esc(c.pay + (c.budget ? ', ' + money(c.budget) : ''))], ['Deadline', c.deadline ? esc(fdy(c.deadline)) : 'Open until filled'], ['Booked', `${c.booked} of ${c.need}`]]) + stepSelect('Status', 'call|' + c.id, ['Open', 'Reviewing', 'Filled', 'Closed'], c.status) + stepSelect('Booked so far', 'booked|' + c.id, Array.from({ length: c.need + 1 }, (_, i) => i), c.booked) +
         `<section class="dsec"><h3>${plural(c.applicants.length, 'applicant')}</h3><ul class="list">${c.applicants.map(tid => { const t = L.talent.find(x => x.id === tid); return `<li>${role === 'board' ? lk('talent', t.id, t.name) : esc(t.name)} <span class="mut s">${esc(t.rate)}${t.latino === 'Yes' ? ' · Latino-owned' : ''}</span></li>`; }).join('')}</ul></section>`;
     },
     deal(id) {
       const d = L.deals.find(x => x.id === id); if (!d) return '';
-      return `<p class="mut s">Sponsorship · ${esc(pkgName(d.pkg))}</p><h2>${esc(d.org)}</h2>` + kv([['Organization', d.oid ? lk('org', d.oid, d.org) : esc(d.org)], ['Amount', money(d.amount)], ['For', esc(d.event ? E[d.event].name : 'The whole year')], ['Stage', esc(d.stage)], d.askedOn ? ['Asked', esc(fdy(d.askedOn))] : null, d.answerBy ? ['Answer due', esc(fdy(d.answerBy))] : null, d.pledged ? ['Pledged', esc(fdy(d.pledged))] : null, d.received ? ['Paid', esc(fdy(d.received))] : null, d.note ? ['Note', esc(d.note)] : null, ['Owner', esc(who(d.owner))]]);
+      return `<p class="mut s">Sponsorship · ${esc(pkgName(d.pkg))}</p><h2>${esc(d.org)}</h2>` + kv([['Organization', d.oid ? lk('org', d.oid, d.org) : esc(d.org)], ['Amount', money(d.amount)], ['For', esc(d.event ? E[d.event].name : 'The whole year')], ['Stage', esc(d.stage)], d.askedOn ? ['Asked', esc(fdy(d.askedOn))] : null, d.answerBy ? ['Answer due', esc(fdy(d.answerBy))] : null, d.pledged ? ['Pledged', esc(fdy(d.pledged))] : null, d.received ? ['Paid', esc(fdy(d.received))] : null, d.note ? ['Note', esc(d.note)] : null, ['Owner', esc(who(d.owner))]]) + stepSelect('Move it to', 'deal|' + d.id, ['Asked', 'Pledged', 'Received'], d.stage);
     },
     form(key) {
       const [type, ...args] = key.split('~'), F = NEWF[type]; if (!F) return '';
       if (role === 'lead' && type !== 'task') return '<h2>E-Board only</h2><p>As an event lead you add tasks to Growth night’s plan. Everything else goes in through the four of us.</p>';
       const fs = F.fields(...args), lists = [...new Set(fs.filter(f => f.list).map(f => f.list))];
-      const note = typeof F.note === 'function' ? F.note() : F.note;
-      return `<p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(F.kick)} · New</p><h2>${esc(F.title)}</h2>${note ? `<p class="mut">${esc(note)}</p>` : ''}<form class="nform" data-newform="${type}" novalidate><div class="form">${fs.map(fieldHtml).join('')}</div>${lists.map(id => `<datalist id="${id}">${DL[id]()}</datalist>`).join('')}<div id="intro-warn" role="status" hidden></div><p class="ferr" id="nf-err" role="alert" hidden></p><div class="nform-a"><button type="submit" class="btn ember">Save</button><button type="button" class="btn" data-act="drawer-close">Cancel</button></div><p class="hint">${L.sample ? 'This demo keeps what you add on this page until you reload, and Undo takes it back.' : 'Saved for all four of you. Undo takes it back.'}</p></form>`;
+      const note = typeof F.note === 'function' ? F.note(...args) : F.note;
+      return `<p class="kick"><span class="kdot" aria-hidden="true"></span>${esc(F.kick)}${/^Edit/.test(F.title) ? '' : ' · New'}</p><h2>${esc(F.title)}</h2>${note ? `<p class="mut">${esc(note)}</p>` : ''}<form class="nform" data-newform="${type}" novalidate><div class="form">${fs.map(fieldHtml).join('')}</div>${lists.map(id => `<datalist id="${id}">${DL[id]()}</datalist>`).join('')}<div id="intro-warn" role="status" hidden></div><p class="ferr" id="nf-err" role="alert" hidden></p><div class="nform-a"><button type="submit" class="btn ember">Save</button><button type="button" class="btn" data-act="drawer-close">Cancel</button></div><p class="hint">${L.sample ? 'This demo keeps what you add on this page until you reload, and Undo takes it back.' : 'Saved for all four of you. Undo takes it back.'}</p></form>`;
     },
     bud(id) { st.budgets.event = id; render({ keepScroll: true }); return ''; },
   };
@@ -3581,7 +3641,8 @@
     luma() { syncAt = 'just now'; render({ keepScroll: true }); toast(`Synced with Luma: ${E.e5.rsvp} RSVPs for Growth night, and the latest check-ins are on each person’s record. The real workspace runs this every night.`); },
     csvsample() { csvState = sampleCSV(); showCSV(); },
     csvclear() { csvState = null; const i = $('#csv-in'); if (i) i.value = ''; showCSV(); },
-    csvimport() { const n = csvState && csvState.rows ? csvState.rows.length : 0; toast(`Nothing was saved, because this is a preview. In the real workspace the ${plural(n, 'row')} would go in, matched by email so nobody is entered twice.`); },
+    csvimport() {
+      if (!L.sample) { importCSV(); return; } const n = csvState && csvState.rows ? csvState.rows.length : 0; toast(`Nothing was saved, because this is a preview. In the real workspace the ${plural(n, 'row')} would go in, matched by email so nobody is entered twice.`); },
     menu() { const s = $('#side'), open = !s.classList.contains('open'); s.classList.toggle('open', open); $('#menu').setAttribute('aria-expanded', String(open)); $('#scrim').hidden = !open; },
     page(view, d) { st[view].page = Math.max(0, st[view].page + Number(d)); render(); const m = $('#main'); if (m) m.scrollIntoView({ block: 'start' }); },
     task(id) {
@@ -4139,12 +4200,12 @@
     const outcome=y+n<4?'Vote open':y===2?'Talk and revote':y>=(d.kind==='Major'?4:3)?'Carried':'Did not carry';
     return `<article><p class="team-eyebrow">${esc(d.kind)} &nbsp; · &nbsp; ${d.result==='Vote open'?'Open vote':'Revote'}</p>
       <h3>${esc(d.what)}</h3><div class="team-tools">${votes.map((v,i)=>`<label>Seat ${i+1}<select id="vote-${d.id}-${i}" data-ballot="${d.id}|${i}">${['','Yes','No'].map(x=>teamOption(x,x||'—',v)).join('')}</select></label>`).join('')}</div>
-      <div class="team-line"><strong aria-live="polite">${outcome} · ${y} yes, ${n} no</strong><button class="lk" data-act="teamclear|${d.id}">Reset</button></div></article>`;
+      <div class="team-line"><strong aria-live="polite">${outcome} · ${y} yes, ${n} no</strong><button class="lk" data-act="teamclear|${d.id}">Reset</button>${L.sample||y+n<4?'':`<button class="btn sm ember" data-act="votesave|${d.id}">Record this vote</button>`}</div></article>`;
   };
   VIEWS.decisions=()=>{
     const html=vDecisions(),pending=L.decisions.filter(d=>['Vote open','Talk and revote'].includes(d.result)).reverse();
     if(!pending.length)return html;
-    return html.replace('</ul><div class="tw">',()=>`</ul><h2>Try a vote</h2><p class="team-note">These practice votes leave the decision log unchanged.</p><div class="team-pairs">${pending.map(voteBox).join('')}</div><h2>Decision log</h2><div class="tw">`);
+    return html.replace('</ul><div class="tw">',()=>`</ul><h2>${L.sample?'Try a vote':'Open votes'}</h2><p class="team-note">${L.sample?'These practice votes leave the decision log unchanged.':'Enter all four votes, then record the result.'}</p><div class="team-pairs">${pending.map(voteBox).join('')}</div><h2>Decision log</h2><div class="tw">`);
   };
   ACT.teamclear=id=>{delete ballots[id];render({keepScroll:true});};
   const teamReview=Object.fromEntries(teamStops.map(k=>[k,{rank:'Undecided',note:''}]));
@@ -4223,6 +4284,7 @@
     fields:()=>[
       {k:'name',l:'Project name',req:true,full:true},
       {k:'owner',l:'Owner',t:'select',o:taskOwners(),req:true},
+      {k:'event',l:'For an event',t:'select',o:upcoming().filter(e=>!PJ['pj-'+e.id]).map(e=>[e.id,e.name+', '+fd(e.date)]),ph:'No, a standing project'},
       {k:'end',l:'Project deadline',t:'date',min:iso(NOW),v:iso(add(NOW,30)),req:true},
       {k:'task',l:'First task',req:true,full:true},
       {k:'phase',l:'Phase',v:'Planning',req:true},
@@ -4233,9 +4295,9 @@
       if(L.projects.some(p=>normalize(p.name)===normalize(v.name)))return {err:'A project already has that name.'};
       const due=toDate(v.first),end=toDate(v.end);
       if(!end||!due||due>end||due<NOW)return {err:'Choose a first task date between today and the project deadline.'};
-      const id=L.newId('pj-new'),tid=L.newId('work');
+      const id=v.event?'pj-'+v.event:L.newId('pj-new'),tid=L.newId('work');
       const t={id:tid,title:v.task,project:id,phase:v.phase,owner:v.owner,due,status:diff(NOW,due)<=7?'in_progress':'scheduled',waiting:null,deps:[],est:30,done:null,note:''};
-      const p={id,name:v.name,kind:'Standing',owners:[v.owner],start:NOW,end,phases:[{name:v.phase,start:NOW,end:due,tasks:[tid]}]};
+      const p={id,name:v.name,...(v.event?{kind:'Event',event:v.event}:{kind:'Standing'}),owners:[v.owner],start:NOW,end,phases:[{name:v.phase,start:NOW,end:due,tasks:[tid]}]};
       L.projects.push(p);PJ[id]=p;L.tasks.push(t);TK[tid]=t;
       Object.assign(st.projects,{tab:'list',filter:'active',q:'',focus:false,fb:null,id});
       return {msg:'Created '+p.name+'.',what:'Project · '+p.name,go:['projects','Open project',id],undo:()=>{
@@ -4290,7 +4352,7 @@
   const workEventOptions=()=>L.EVENTS.filter(e=>e.date>=NOW).sort((a,b)=>a.date-b.date).map(e=>[e.id,fd(e.date)+' · '+e.name]);
   NEWF.shift={
     title:'New shift',kick:'Volunteers',note:()=>upcoming().length?'Choose a role, when it happens and how many people you need.':'There is no upcoming event yet. Add one first, then come back.',
-    fields:()=>[{k:'event',l:'Event',t:'select',o:workEventOptions(),v:st.shifts.event,req:true,full:true},
+    fields:()=>[{k:'event',l:'Event',t:'select',o:workEventOptions(),v:E[st.shifts.event]?.date>=NOW?st.shifts.event:upcoming()[0]?.id,req:true,full:true},
       {k:'role',l:'Role',req:true,full:true},{k:'time',l:'Time',req:true,hint:'For example, 5 to 6 pm'},{k:'need',l:'People needed',t:'number',min:1,v:1,req:true}],
     save(v){
       if(!v.role||!v.time||!Number.isInteger(+v.need)||+v.need<1)return {err:'Enter a role, a time and a whole number of people.'};
@@ -4670,8 +4732,8 @@
     const main=P[o.contact],ds=L.deals.filter(d=>normalize(d.org)===normalize(o.name));
     const summary=rcBox('What they do',(o.about?`<p class="rc-lede">${esc(o.about)}</p>`:rcEdit(o,'Add a description'))+
       infoRows([['Focus',esc(o.sector)],['Serves',esc(o.audience)],['Size',esc(o.size)],['Location',esc(o.region)],['Working with us',esc(o.partnership)]]));
-    const rel=rcBox('With LiTC',infoRows([['Owner',o.owner?opsOwner(o.owner):''],['Since',fdy(o.since)],['Main contact',main?pl(main.id):''],['Last ask',o.ask?esc(o.ask)+' · '+fd(o.askedOn):''],['Response',esc(o.answer)],['Directory',o.dir?esc(o.dir)+(o.consentOn?' · Written consent '+fdy(o.consentOn):''):'']])||
-      `<p>Linked through a contact’s profile.</p>`,rcTab(id,'history','History'));
+    const rel=rcBox('With LiTC',(infoRows([['Owner',o.owner?opsOwner(o.owner):''],['Since',fdy(o.since)],['Main contact',main?pl(main.id):''],['Last ask',o.ask?esc(o.ask)+' · '+fd(o.askedOn):''],['Response',esc(o.answer)],['Directory',o.dir?esc(o.dir)+(o.consentOn?' · Written consent '+fdy(o.consentOn):''):'']])||
+      `<p>Linked through a contact’s profile.</p>`)+(o.dir?stepSelect('Directory','dir|'+id,['Asked for written consent','Listed','Prefers not to be listed'],o.dir):''),rcTab(id,'history','History'));
     const funding=ds.length?rcBox('Sponsorship',ds.map(d=>`<p>${lk('deal',d.id,pkgName(d.pkg))} · ${money(d.amount)} · ${esc(d.stage)}</p>`).join('')):'';
     const members=rcBox('People · '+people.length,roster.slice(0,3).join('')||none,rcTab(id,'roster','View all'));
     const last=rcLast(o);
@@ -4837,6 +4899,7 @@
         ${pdField('Phone','phone',o.phone,'tel')}${pdField('LinkedIn URL','linkedin',o.linkedin,'url')}</div>`)}
       ${profileGroup('With LiTC',`<div class="pd-grid">${pdSelect('Relationship owner','owner',o.owner,boardOpts(),!o.owner)}
         ${pdField('Main contact','contact',P[o.contact]?.email||'','text',!!o.contact,'list="rc-contacts" placeholder="Name or email in People"')}</div>${contactSuggestions()}${pdText('How we work together','partnership',o.partnership)}`)}
+      ${L.sample||!O[o.id]?'':profileGroup('Where it stands',`<div class="pd-grid">${pdField('Last ask','ask',o.ask)}${pdField('Their answer','answer',o.answer)}${pdField('Next step','next',o.next)}${pdField('Next step by','nextOn',o.nextOn?iso(o.nextOn):'','date')}</div>`)}
       ${profileGroup('Profile review',reviewFields(o))}${pdEnd(o,'Save profile')}`;
   }
   document.addEventListener('submit',ev=>{
@@ -4850,10 +4913,12 @@
     if(v('contact')&&!contact)return error('Choose a name or email already in People.');
     const fields=['about','sector','audience','size','region','website','linkedin','phone','email','owner','partnership','infoSource'];
     const updated=Object.fromEntries(fields.map(k=>[k,v(k)]));updated.contact=contact?.id||'';
+    if(data.has('next')){Object.assign(updated,{ask:v('ask'),answer:v('answer'),next:v('next'),nextOn:toDate(v('nextOn'))});if((o.ask||'')!==updated.ask)updated.askedOn=NOW;}
     const changed=k=>String(o[k]||'')!==String(updated[k]||'');
     const changes=[];
     const fieldsChanged=Object.entries({about:'description',sector:'focus',audience:'audience',size:'size',region:'location',partnership:'LiTC partnership',infoSource:'source'}).filter(([k])=>changed(k)).map(([,label])=>label);
     if(fieldsChanged.length)changes.push('Updated '+fieldsChanged.join(', '));
+    if(data.has('next')&&['ask','answer','next','nextOn'].some(changed))changes.push('Next step · '+(updated.next||'none'));
     if(['website','linkedin','phone','email'].some(changed))changes.push('Contact details updated');
     if(changed('owner'))changes.push('Owner · '+who(updated.owner));
     if(changed('contact'))changes.push('Main contact · '+contact?.name);
@@ -4930,12 +4995,20 @@
       companyLog.forEach(x => x.people.forEach(id => { if (P[id]) P[id].activity.push(x); }));
       (L.affiliations || []).forEach(o => affiliationNodes.set(o.key, o));
     };
+    // Once an event is over and its guest list is in, its shifts become the attendance record.
+    const closeShifts = () => {
+      const over = L.shifts.filter(r => E[r.event]?.date < NOW && E[r.event].guests.length);
+      L.pastRoles = over.map(r => ({ ...r, noShow: r.people.filter(id => !E[r.event].guests.includes(id)) }));
+      L.pastShifts = distinct(over.map(r => r.event)).map(event => { const rs = L.pastRoles.filter(r => r.event === event), filled = sum(rs.map(r => r.people.length)); return { event, need: sum(rs.map(r => r.need)), filled, showed: filled - sum(rs.map(r => r.noShow.length)) }; });
+    };
+    closeShifts();
+    const importFirst = importCSV; importCSV = () => { importFirst(); closeShifts(); };
     linkActivity();
     const EDITING = ['form', 'personedit', 'relate', 'assign'];
     window.LITC_SYNC.start({
       boards: { organizer: st.organizer, actionboard: st.actionboard },
       who: id => id === L.me.id ? 'You, in another tab,' : B[id]?.first,
-      index() { indexRecords(); linkActivity(); },
+      index() { indexRecords(); linkActivity(); closeShifts(); },
       refresh() { if (!EDITING.includes(drawerType)) { render({ keepScroll: true }); refreshDrawer(); } },
       busy: () => EDITING.includes(drawerType) || !!kbDrag || !!document.activeElement?.closest('#main :is(input:not([type=search]), textarea, select)'),
       notify(msg, action) {
@@ -4946,6 +5019,27 @@
       },
     });
   }
+  const restore = (r, was) => { for (const k of Object.keys(r)) if (!(k in was)) delete r[k]; Object.assign(r, was); };
+  // Status changes on an existing record: data-status="kind|id" on a select.
+  const STEPS = {
+    deal: { find: id => L.deals.find(x => x.id === id), set(d, v) { d.stage = v; if (v !== 'Asked') d.pledged ||= NOW; else d.pledged = null; d.received = v === 'Received' ? d.received || NOW : null; if (v === 'Asked') d.answerBy ||= add(NOW, 21); return `${d.org} is now ${lc(v)}.`; } },
+    call: { find: id => L.calls.find(x => x.id === id), set(c, v) { c.status = v; return `The ${lc(c.tag)} call is now ${lc(v)}.`; } },
+    booked: { find: id => L.calls.find(x => x.id === id), set(c, v) { c.booked = Number(v); return `${c.booked} of ${c.need} booked.`; } },
+    dir: { find: id => O[id], set(o, v) { o.dir = v; o.listed = v === 'Listed'; o.consentOn = o.listed ? NOW : null; return `${o.name}: ${lc(v)}.`; } },
+  };
+  document.addEventListener('change', ev => {
+    const [kind, id] = (ev.target.dataset?.status || '').split('|'), step = STEPS[kind], r = step && step.find(id); if (!r) return;
+    const was = { ...r }, msg = step.set(r, ev.target.value);
+    render({ keepScroll: true }); refreshDrawer(); toast(msg, () => restore(r, was));
+  });
+  const change = (fn, msg, r) => { const was = { ...r }; fn(r); render({ keepScroll: true }); refreshDrawer(); toast(msg, () => restore(r, was)); };
+  ACT.tellack = id => { const f = L.tellus.find(x => x.id === id); if (f) change(x => { x.ack = NOW; x.status = 'Acknowledged'; }, 'Marked acknowledged.', f); };
+  ACT.tellans = id => { const f = L.tellus.find(x => x.id === id); if (f) change(x => { x.ack ||= NOW; x.ans = NOW; x.status = 'Answered'; }, 'Marked answered.', f); };
+  ACT.privdone = id => { const r = L.privacy.find(x => x.id === id); if (r) change(x => { x.status = 'Done'; x.closed = NOW; }, 'Request closed.', r); };
+  ACT.votesave = id => {
+    const d = L.decisions.find(x => x.id === id), v = ballots[id] || [], yes = v.filter(x => x === 'Yes').length, no = v.filter(x => x === 'No').length; if (!d || yes + no < 4) return;
+    change(x => { x.yes = yes; x.no = no; x.on = NOW; x.result = yes === 2 ? 'Talk and revote' : yes >= (x.kind === 'Major' ? 4 : 3) ? 'Carried' : 'Did not carry'; }, 'Vote recorded.', d); delete ballots[id];
+  };
   ACT.hidetoast = () => { $('#toast').hidden = true; };
   render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (cur === 'projects') fitTimeline(); });

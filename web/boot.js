@@ -39,8 +39,8 @@
   }
 
   // ---------- Collections ----------
-  const BY_ID = ['EVENTS', 'VENUES', 'people', 'orgs', 'deals', 'intros', 'talent', 'calls', 'shifts', 'pastRoles', 'tellus', 'inbox', 'actions', 'decisions', 'privacy', 'projects', 'tasks', 'hours', 'activity'];
-  const KEY = { ...Object.fromEntries(BY_ID.map(c => [c, 'id'])), pathway: 'pid', surveys: 'event', pastShifts: 'event', affiliations: 'key' };
+  const BY_ID = ['EVENTS', 'VENUES', 'people', 'orgs', 'deals', 'intros', 'talent', 'calls', 'shifts', 'tellus', 'inbox', 'actions', 'decisions', 'privacy', 'projects', 'tasks', 'hours', 'activity'];
+  const KEY = { ...Object.fromEntries(BY_ID.map(c => [c, 'id'])), pathway: 'pid', surveys: 'event', affiliations: 'key' };
   const DICTS = ['budgets', 'REPORTS'];
   const SKIP = { people: new Set(['activity']) }; // rebuilt from the activity collection
 
@@ -187,7 +187,7 @@
     if (!r.ok) throw new Error('The server answered ' + r.status);
     const data = await r.json();
     if (data.demo) { await load('sample-data.js'); Object.assign(window.LITC, { sample: true, newId }); await load('app.js'); return; }
-    L = window.LITC = { ...CFG, sample: false, me: data.user, newId, TODAY: midnight(), D, add, diff, KEY: {}, yousaid: [], budgets: {}, REPORTS: {}, boards: {} };
+    L = window.LITC = { ...CFG, sample: false, me: data.user, newId, TODAY: midnight(), D, add, diff, KEY: {}, yousaid: [], pastShifts: [], pastRoles: [], budgets: {}, REPORTS: {}, boards: {} };
     for (const c in KEY) L[c] = [];
     lastRev = data.rev;
     for (const rec of data.records) {

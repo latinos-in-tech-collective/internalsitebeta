@@ -10,7 +10,7 @@ const errors = [];
 
 async function serve(opts) { const a = createApp({ file: ':memory:', setupCode: CODE, secure: false, ...opts }); await new Promise(r => a.server.listen(0, '127.0.0.1', r)); a.url = `http://127.0.0.1:${a.server.address().port}`; return a; }
 async function open(browser, where, size) { const c = await browser.newContext({ viewport: size || { width: 1360, height: 900 } }), p = await c.newPage(); p.on('pageerror', e => errors.push(`${where}: ${e.stack.split('\n').slice(0, 3).join(' ')}`)); p.on('console', m => { if (m.type() === 'error' && !/status of 40[19]/.test(m.text())) errors.push(`${where} console: ${m.text()}`); }); return p; }
-async function join(p, url, user) { await p.goto(url + '/login'); await p.click('#alt'); await p.selectOption('#user', user); await p.fill('#code', CODE); await p.fill('#password', PASS); await p.click('#go'); await p.waitForSelector('#nav a'); }
+async function join(p, url, user) { await p.goto(url + '/login'); await p.click('#alt'); await p.selectOption('#user', user); await p.fill('#code', CODE); await p.fill('#password', PASS); await p.click('#go'); await p.waitForSelector('#nav a', { state: 'attached' }); }
 async function everyScreen(p, where) {
   const ids = await p.$$eval('#nav a', a => a.map(x => x.getAttribute('href').slice(1))); ids.push('actions');
   for (const id of ids) {
@@ -39,7 +39,7 @@ module.exports = { serve, open, join, everyScreen, add, saved, day, errors, chro
 
 if (require.main === module) (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-  const demo = await serve({ demo: true }); let p = await open(browser, 'demo'); await p.goto(demo.url); await p.waitForSelector('#nav a'); await everyScreen(p, 'demo');
+  const demo = await serve({ demo: true }); let p = await open(browser, 'demo'); await p.goto(demo.url); await p.waitForSelector('#nav a', { state: 'attached' }); await everyScreen(p, 'demo');
   const live = await serve(); p = await open(browser, 'live'); await join(p, live.url, 'rob'); await everyScreen(p, 'empty');
   await require('./browser-steps')({ browser, live, p });
   await browser.close();
