@@ -10,7 +10,7 @@
     : e.code === 'weak_password' || e.code === 'same_password' ? e.message
     : 'Sign-in is not answering. Check your connection and try again.';
 
-  const change = location.hash === '#password';
+  const change = location.hash === '#password'; 
   if (change) {
     const { data } = await sb.auth.getSession();
     if (!data.session) { location.replace('login.html'); return; }
