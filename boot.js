@@ -1,11 +1,7 @@
 'use strict';
-/* Loads the workspace and starts app.js. With config.js `api` set to null it uses sample-data.js and nothing is
-   saved. With an address there, it loads from that API and keeps the browser and the database in step:
-     GET  {api}/state              { user, rev, records: [{ c, id, body, rev }] }
-     GET  {api}/changes?since=REV  { rev, records } changed after that revision, deleted ones with body null
-     POST {api}/changes            { changes: [{ c, id, body, base }] } answered by { saved, conflicts }
-     POST {api}/logout
-   server/ is a working example of that API.
+/* Loads the workspace and starts app.js. With no Supabase address in config.js it uses sample-data.js and nothing is
+   saved. With one, it asks for a sign-in, loads the records and keeps the browser and the database in step through the
+   three functions in supabase/1-schema.sql.
    app.js edits plain objects in memory. After each interaction this file compares them with what the
    server last had and sends only the records that changed, so app.js never has to call "save". */
 (() => {
@@ -103,11 +99,16 @@
   }
 
   class SignedOut extends Error {}
-  async function api(path, body) {
-    const r = await fetch(CFG.api + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  class NotMember extends Error {}
+  let sb;
+  async function rpc(name, args) {
+    const { data, error: off } = await sb.auth.getSession(); // renews the sign-in when it is due
+    if (!data.session) { if (off && off.name === 'AuthRetryableFetchError') throw off; throw new SignedOut(); }
+    const r = await sb.rpc(name, args);
+    if (!r.error) return r.data;
     if (r.status === 401) throw new SignedOut();
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `The server answered ${r.status}.`);
-    return r.json();
+    if (r.error.code === '42501') throw new NotMember(r.error.message);
+    throw new Error(r.error.message || `The database answered ${r.status}.`);
   }
   function trouble(e) {
     if (e instanceof SignedOut) {
@@ -127,7 +128,7 @@
     sending = true; setState('Saving…');
     try {
       const sent = new Map(changes.map(x => [keyOf(x.c, x.id), x]));
-      const { saved, conflicts } = await api('/changes', { changes: changes.map(({ c, id, body, base: b }) => ({ c, id, body, base: b })) });
+      const { saved, conflicts } = await rpc('workspace_save', { changes: changes.map(({ c, id, body, base: b }) => ({ c, id, body, base: b })) });
       for (const s of saved) { const k = keyOf(s.c, s.id), x = sent.get(k); base.set(k, s.rev); if (x.body === null) known.delete(k); else known.set(k, x.json); }
       if (conflicts.length) {
         conflicts.forEach(apply); hooks.index(); hooks.refresh();
@@ -145,7 +146,7 @@
     // Wait while a form is open: taking in a newer version now would let the form save over it unnoticed.
     if (!hooks || sending || document.hidden || hooks.busy()) return;
     try {
-      const { rev, records } = await api('/changes?since=' + lastRev);
+      const { rev, records } = await rpc('workspace_changes', { since: lastRev });
       if (sending || hooks.busy()) return;
       const news = records.filter(r => r.rev > (base.get(keyOf(r.c, r.id)) || 0));
       if (news.length) {
@@ -175,8 +176,14 @@
       await push();
       if (pending().length && !confirm('Some changes are not saved yet. Sign out anyway?')) return;
       hooks = null; clearTimeout(timer);
-      try { await api('/logout', {}); } catch { /* already signed out */ }
-      location.replace('/login');
+      await sb.auth.signOut({ scope: 'local' });
+      location.replace('login.html');
+    },
+    async backup() {
+      await push();
+      const { rev, records } = await rpc('workspace_state'), a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported: new Date().toISOString(), rev, records }, null, 1)], { type: 'application/json' }));
+      a.download = `litc-workspace-${encodeDate(midnight())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     },
   };
 
@@ -188,12 +195,22 @@
   }).observe(document, { childList: true, subtree: true });
 
   async function start() {
-    if (!CFG.api) { await load('sample-data.js'); Object.assign(window.LITC, { sample: true, newId }); await load('app.js'); return; }
-    const r = await fetch(CFG.api + '/state');
-    if (r.status === 401) { location.replace('/login'); return; }
-    if (!r.ok) throw new Error('The server answered ' + r.status);
-    const data = await r.json();
-    L = window.LITC = { ...CFG, sample: false, me: data.user, newId, TODAY: midnight(), D, add, diff, KEY: {}, yousaid: [], pastShifts: [], pastRoles: [], budgets: {}, REPORTS: {}, boards: {} };
+    const { url, key } = CFG.supabase;
+    if (!url || !key) { await load('sample-data.js'); Object.assign(window.LITC, { sample: true, newId }); await load('app.js'); return; }
+    if (/^sb_secret_/.test(key)) throw new Error('config.js holds a secret key. Replace it with the publishable key, and revoke the secret one in Supabase.');
+    await load('vendor/supabase.js');
+    sb = window.supabase.createClient(url, key);
+    let data;
+    try { data = await rpc('workspace_state'); } catch (e) {
+      if (e instanceof SignedOut) { location.replace('login.html'); return; }
+      if (e instanceof NotMember) {
+        document.getElementById('workspace-page').innerHTML = '<h1>This account is not set up yet</h1><p>You are signed in, but this account is not linked to an E-Board profile. Whoever runs the workspace can link it with supabase/2-members.sql.</p><p><button type="button" class="btn">Sign out</button></p>';
+        document.querySelector('#workspace-page button').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); location.replace('login.html'); };
+        return;
+      }
+      throw e;
+    }
+    L = window.LITC = { ...CFG, sample: false, me: CFG.BOARD.find(m => m.id === data.member), newId, TODAY: midnight(), D, add, diff, KEY: {}, yousaid: [], pastShifts: [], pastRoles: [], budgets: {}, REPORTS: {}, boards: {} };
     for (const c in KEY) L[c] = [];
     lastRev = data.rev;
     for (const rec of data.records) {

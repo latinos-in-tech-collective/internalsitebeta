@@ -1,9 +1,12 @@
 'use strict';
-const { open, join, everyScreen, add, saved, day, assert } = require('./browser');
+const { open, join, everyScreen, add: addOne, saved, day, assert } = require('./browser');
 module.exports = async ({ browser, live, p }) => {
-  const rows = c => live.store.all().filter(r => r.c === c).map(r => r.body);
+  const db = live.backend; let all = [];
+  const refresh = async () => { all = await db.all(); };
+  const rows = c => all.filter(r => r.c === c).map(r => r.body);
+  const add = async (...a) => { await addOne(...a); await refresh(); };
   const show = async x => { await p.evaluate(v => { const b = document.createElement('button'); b.dataset.open = v; document.querySelector('#main').append(b); b.click(); b.remove(); }, x); };
-  const settle = async page => { await page.waitForTimeout(450); await saved(page); };
+  const settle = async page => { await page.waitForTimeout(450); await saved(page); await refresh(); };
   for (const [n, e, cat] of [['Test One', 'one@example.com', 'Group leader'], ['Test Two', 'two@example.com', 'Funder'], ['Test Three', 'three@example.com', 'Builder']])
     await add(p, 'person', { name: n, email: e, cat, owner: 'rob', org: n === 'Test Two' ? 'Profile Only Org' : '' });
   await add(p, 'org', { name: 'Example Group', type: 'Community group', contact: 'Test One', owner: 'brian' });
@@ -54,8 +57,8 @@ module.exports = async ({ browser, live, p }) => {
 
   // Everything opens with data in it, survives a reload, and a reload alone writes nothing
   await everyScreen(p, 'filled'); await settle(p);
-  const rev = live.store.rev(); await p.reload(); await p.waitForSelector('#nav a', { state: 'attached' }); await everyScreen(p, 'reloaded'); await settle(p);
-  assert.equal(live.store.rev(), rev, 'opening the workspace again should not write anything');
+  const rev = await db.rev(); await p.reload(); await p.waitForSelector('#nav a', { state: 'attached' }); await everyScreen(p, 'reloaded'); await settle(p);
+  assert.equal(await db.rev(), rev, 'opening the workspace again should not write anything');
 
   // A second member on a phone sees it, and edits made at the same time do not overwrite each other
   const q = await open(browser, 'phone', { width: 390, height: 844 }); await join(q, live.url, 'maria'); await everyScreen(q, 'phone');
@@ -63,12 +66,23 @@ module.exports = async ({ browser, live, p }) => {
   const setText = (page, t) => page.evaluate(([id, text]) => { location.hash = 'actions'; window.LITC.actions.find(a => a.id === id).text = text; window.LITC_SYNC.soon(); }, [rows('actions')[0].id, t]);
   await setText(q, 'Maria’s wording'); await settle(q);
   await setText(p, 'Rob’s wording'); await p.waitForFunction(() => /changed .* while you were editing/.test(document.querySelector('#toast').innerText));
-  assert.equal(rows('actions')[0].text, 'Maria’s wording'); assert.match(await p.innerText('#toast'), /Maria/); assert.equal(await p.evaluate(() => window.LITC.actions[0].text), 'Maria’s wording');
+  await refresh(); assert.equal(rows('actions')[0].text, 'Maria’s wording'); assert.match(await p.innerText('#toast'), /Maria/); assert.equal(await p.evaluate(() => window.LITC.actions[0].text), 'Maria’s wording');
   await settle(p); await p.evaluate(() => { document.activeElement?.blur(); }); await setText(q, 'Later wording'); await settle(q);
   await p.waitForFunction(() => window.LITC.actions[0].text === 'Later wording', null, { timeout: 20000 });
 
   // Losing the session keeps the change and saves it after signing in again
-  live.store.db.exec("DELETE FROM sessions WHERE user_id = 'rob'"); await setText(p, 'Typed while signed out'); await p.waitForFunction(() => /Signed out/.test(document.querySelector('#save-state').textContent));
-  const again = await p.context().newPage(); await again.goto(live.url + '/login'); await again.selectOption('#user', 'rob'); await again.fill('#password', 'correct horse battery'); await again.click('#go'); await again.waitForSelector('#nav a', { state: 'attached' });
-  await p.waitForFunction(() => document.querySelector('#save-state').textContent === 'Saved', null, { timeout: 20000 }); assert.equal(rows('actions')[0].text, 'Typed while signed out');
+  await p.evaluate(() => localStorage.clear()); await setText(p, 'Typed while signed out'); await p.waitForFunction(() => /Signed out/.test(document.querySelector('#save-state').textContent));
+  const again = await p.context().newPage(); await join(again, live.url, 'rob');
+  await p.waitForFunction(() => document.querySelector('#save-state').textContent === 'Saved', null, { timeout: 20000 }); await refresh(); assert.equal(rows('actions')[0].text, 'Typed while signed out');
+
+  // Backup, password change, sign out
+  assert.ok(await again.isVisible('#save-state'), 'the save status is in view');
+  const [file] = await Promise.all([again.waitForEvent('download'), again.click('.acct summary').then(() => again.click('[data-act="backup"]'))]); assert.equal(JSON.parse(require('node:fs').readFileSync(await file.path(), 'utf8')).records.length, all.length);
+  await again.click('.acct summary'); await again.click('a[href="login.html#password"]'); await again.fill('#password', 'wrong'); await again.fill('#new', 'another good password'); await again.click('#go'); await again.waitForSelector('#err:visible');
+  await again.fill('#password', 'correct horse battery'); await again.click('#go'); await again.waitForSelector('text=Your password is changed.'); await again.click('#back a'); await again.click('.acct summary'); await again.click('[data-act="signout"]'); await again.waitForURL(/login\.html$/);
+  await again.goto(live.url); await again.waitForURL(/login\.html$/); await join(again, live.url, 'rob', 'another good password');
+
+  // An account that is not one of the four sees nothing
+  const out = await open(browser, 'outsider'); await out.goto(live.url); await out.waitForURL(/login\.html$/); await out.fill('#email', 'outsider@example.com'); await out.fill('#password', 'correct horse battery'); await out.click('#go');
+  await out.waitForSelector('text=This account is not set up yet'); assert.equal(await out.evaluate(() => window.LITC), undefined);
 };

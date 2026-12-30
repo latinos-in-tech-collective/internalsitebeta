@@ -1,58 +1,66 @@
 # Latinos in Tech Collective workspace
 
 The internal workspace for the E-Board: people, introductions, organizations, events, volunteers, budgets, sponsors and
-decisions. Plain HTML, CSS and JavaScript with no build step, so GitHub Pages can serve it.
+decisions. Plain HTML, CSS and JavaScript with no build step, served by GitHub Pages. Sign-in and data come from Supabase.
 
-**It runs on dummy data for now.** Every person and organization in it is made up, apart from the four E-Board names.
-You can click through and change anything, but nothing is saved: reloading the page puts it back.
+**Until Supabase is filled in, it runs on dummy data:** made-up records, no sign-in, nothing saved.
 
 The public site is separate, in `latinos-in-tech-collective.github.io`.
 
 ## Turn on GitHub Pages
 
-1. In GitHub, open Settings, then Pages.
-2. Set the source to "Deploy from a branch", branch `main`, folder `/ (root)`, and save.
-3. The site appears a minute or two later, at the address shown on that page.
+In GitHub, open Settings, then Pages. Deploy from a branch: `main`, folder `/ (root)`.
 
-Anyone with the link can open it, and there is no sign-in. **Do not put real contacts in this repository.**
+## Turn on sign-in and saving
 
-## Preview on your computer
+You do this once, in the [Supabase dashboard](https://supabase.com/dashboard). Menu names can change a little.
 
-```bash
-python3 -m http.server 8000
-```
+1. **Create a project.** Keep the Data API on. Save the database password somewhere safe; the site never uses it.
+2. **Create the tables.** Open the SQL Editor, paste all of `supabase/1-schema.sql`, and run it.
+3. **Turn off sign-ups.** In the Authentication settings, turn off "Allow new users to sign up". Leave email sign-in on.
+   Set the minimum password length to 12.
+4. **Add the four accounts.** Under Authentication, Users, choose Add user, then Create new user. Enter the person's email
+   and a temporary password, and tick "Auto Confirm User".
+5. **Link accounts to profiles.** Paste `supabase/2-members.sql` into the SQL Editor, replace the example emails there, and
+   run it. It should list all four. Do not commit the real emails.
+6. **Connect the site.** Copy the project URL and the **publishable** key into `supabase` in `config.js`, then push.
 
-Then open http://localhost:8000.
+Send each person their temporary password privately. They change it from the account menu at the top right.
+
+The workspace starts empty. The dummy data is not copied in.
+
+## Keep it safe
+
+- **Only the publishable key goes in this repository.** It is meant to be public. The secret key (`sb_secret_...` or
+  `service_role`) opens the whole database. If one is ever committed, revoke it in Supabase straight away.
+- This repository is public, so real contacts belong only in the database. `.gitignore` skips backup files.
+- The tables cannot be reached from outside. The browser can only call three functions, and each checks that the account is
+  one of the four members. An account that is not linked sees nothing, even if it can sign in.
+- All four members can read and change every record.
+- On the shared domain, this site and the public site are the same origin to a browser, so any script added to the public site
+  could reach a signed-in session here. Only add scripts you trust, or give the workspace its own subdomain.
+
+## Everyday jobs
+
+- **Back up:** use "Download a backup" in the account menu. Do it regularly: the free plan does not include backups.
+- **Paused project:** Supabase pauses free projects after about a week of little use. Resume it from the dashboard.
+- **Forgotten password:** delete that user in the dashboard, add them again, and run `2-members.sql` again. No records are lost.
+- **Someone leaves the board:** delete their user in the dashboard. Access ends at once.
+- **See an earlier version of a record:** every change keeps the previous version in the `litc.history` table. Deleting something
+  in the workspace does not remove it from there.
 
 ## Files
 
 ```
-index.html       the page and its styles
-config.js        where the data comes from, and the fixed lists (board members, packages, forms, map shapes)
-sample-data.js   the dummy data
-boot.js          loads the data and starts the app
-app.js           the screens
-server/, test/, package.json, Dockerfile    not used by Pages; see below
+index.html, app.js      the page and the screens
+login.html, login.js    sign in and change password
+boot.js                 loads the data, then saves each change
+config.js               the Supabase address, and fixed lists (board members, packages, forms, map shapes)
+sample-data.js          the dummy data
+vendor/supabase.js      Supabase's own browser library, copied here so no outside script loads
+supabase/               the database setup
+test/                   npm install, then npm test and npm run test:browser
 ```
 
-## Connect a database later
-
-1. Host an API that answers the calls listed at the top of `boot.js`. It must run somewhere other than Pages.
-2. Set `api` in `config.js` to its address.
-
-The site then loads from the API, saves each change, and stops using the dummy data. The API has to handle sign-in,
-because the files on Pages are open to anyone. If it is on a different address from the site, it also needs to allow
-requests from the site, and the sign-in in `boot.js` needs adapting to it.
-
-`server/` is a working example with sign-in for the four members and a SQLite database. It serves the site and the API
-together, so nothing needs adapting:
-
-```bash
-LITC_LOCAL=1 LITC_SETUP_CODE=choose-a-long-code npm start    # Node 22.13+, then http://localhost:3000
-```
-
-To host it, use a Node or Docker host with a persistent disk and set `LITC_DB` to a file on that disk, `LITC_SETUP_CODE`
-to a long code until all four have set a password, and `LITC_TRUST_PROXY=1` if the host puts a proxy in front. Reset a
-password with `npm run set-password -- maria`.
-
-`npm test` checks the server. `test/browser.js` clicks through the site as Pages serves it, and through the server version.
+Each record carries a revision number. If two people edit the same record at once, the second is told and sees the first
+person's version. Changes from the others show up within 15 seconds.

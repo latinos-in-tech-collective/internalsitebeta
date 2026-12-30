@@ -3819,7 +3819,7 @@
     bell.hidden = !board; bn.textContent = String(wait); bn.hidden = !wait;
     bell.setAttribute('aria-label', `Website inbox, ${plural(wait, 'submission')} waiting on a first reply`);
     const ne = nextEvent();
-    $('#status').innerHTML = `<span class="live">${ne ? `Next · <b>${esc(ne.name)}</b> in ${plural(diff(NOW, ne.date), 'day')}` : 'No upcoming event'}</span>` + (L.sample ? '<span>Dummy data. Changes reset when you reload. Shown as of Sep 15, 2027</span>' : `<span><span id="save-state" role="status">${esc(window.LITC_SYNC.state())}</span> · <a href="/api/export" download>Download a backup</a> · <button type="button" class="lk" data-act="signout">Sign out</button></span>`);
+    $('#status').innerHTML = `<span class="live">${ne ? `Next · <b>${esc(ne.name)}</b> in ${plural(diff(NOW, ne.date), 'day')}` : 'No upcoming event'}</span>` + (L.sample ? '<span>Dummy data. Changes reset when you reload. Shown as of Sep 15, 2027</span>' : '');
   }
   function render(opt) {
     opt = opt || {};
@@ -3994,6 +3994,7 @@
     delete VIEWS.review; delete VIEWS.data;
   }
   ACT.signout = () => window.LITC_SYNC.signOut();
+  ACT.backup = () => window.LITC_SYNC.backup().catch(() => toast('The backup did not download. Check your connection and try again.'));
   const teamSections=NAV.slice(1), teamStops=['home',...teamSections.flatMap(g=>g[1].map(x=>x[0]))];
   const teamTips={
     home:'Check the targets and pick a follow-up that needs attention.',
@@ -4986,6 +4987,13 @@
 
   if (!L.sample) {
     document.querySelectorAll('.viewas, .mobile-role').forEach(el => el.remove());
+    // The account menu takes the place of the four initials in the top bar.
+    const acct = document.createElement('details');
+    acct.className = 'acct';
+    acct.innerHTML = `<summary aria-label="Your account, ${esc(L.me.name)}"><span id="save-state" role="status">${esc(window.LITC_SYNC.state())}</span><span class="av" aria-hidden="true">${esc(L.me.name.split(' ').map(w => w[0]).join(''))}</span></summary><div class="acct-m"><p>Signed in as <b>${esc(L.me.name)}</b></p><button type="button" data-act="backup">Download a backup</button><a href="login.html#password">Change password</a><button type="button" data-act="signout">Sign out</button></div>`;
+    $('.top .avs').replaceWith(acct);
+    document.addEventListener('click', ev => { if (acct.open && !ev.target.closest('.acct summary')) acct.open = false; });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && acct.open) { acct.open = false; acct.querySelector('summary').focus(); } });
     Object.assign(st.organizer, L.boards.organizer);
     Object.assign(st.actionboard, L.boards.actionboard);
     // What people did together is stored once per conversation and shown on each person in it.
@@ -5014,7 +5022,7 @@
       notify(msg, action) {
         toast(msg); clearTimeout(toastTimer);
         const el = $('#toast');
-        if (action === 'signin') { const a = document.createElement('a'); a.className = 'btn sm'; a.href = '/login'; a.target = '_blank'; a.textContent = 'Sign in'; el.append(a); }
+        if (action === 'signin') { const a = document.createElement('a'); a.className = 'btn sm'; a.href = 'login.html'; a.target = '_blank'; a.textContent = 'Sign in'; el.append(a); }
         else el.insertAdjacentHTML('beforeend', '<button type="button" class="btn sm" data-act="hidetoast">OK</button>');
       },
     });

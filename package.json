@@ -2,11 +2,13 @@
   "name": "litc-workspace",
   "version": "1.0.0",
   "private": true,
-  "description": "Private workspace for the Latinos in Tech Collective E-Board",
-  "engines": { "node": ">=22.13" },
+  "description": "Workspace for the Latinos in Tech Collective E-Board. The site itself needs none of this; it is only for the tests.",
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "set-password": "node --disable-warning=ExperimentalWarning server/set-password.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "test": "node --test test/database.test.js",
+    "test:browser": "node test/browser.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "playwright": "1.63.0"
   }
 }

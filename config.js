@@ -2,10 +2,11 @@
    This is configuration, not member data. Change it here and restart. */
 'use strict';
 window.LITC_CONFIG = {
-  // null: show the dummy data in sample-data.js. To use a database, put the address of its API here.
-  // boot.js lists the calls it makes.
-  api: null,
-  // The four accounts. Ids must match server/auth.js.
+  // Leave both blank to show the dummy data in sample-data.js, with no sign-in and nothing saved.
+  // Fill them in from the Supabase dashboard to use the database. The publishable key (sb_publishable_...) is meant
+  // to be public. Never put a secret key (sb_secret_... or service_role) here: it opens the whole database.
+  supabase: { url: '', key: '' },
+  // The four accounts. Ids must match supabase/1-schema.sql.
   BOARD: [
     {"id":"rob","name":"Rob Cecil","first":"Rob"},
     {"id":"maria","name":"Maria Chiang","first":"Maria"},
