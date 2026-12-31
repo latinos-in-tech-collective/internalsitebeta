@@ -8,6 +8,9 @@
   const why = e => e.code === 'invalid_credentials' ? 'That email and password do not match.'
     : e.status === 429 ? 'Too many tries. Wait a few minutes, then try again.'
     : e.code === 'weak_password' || e.code === 'same_password' ? e.message
+    : e.code === 'email_not_confirmed' ? 'This account is not confirmed yet. Confirm it in Supabase, under Authentication, Users.'
+    : e.code === 'email_provider_disabled' ? 'Email sign-in is turned off in Supabase. Turn the Email provider back on, under Authentication.'
+    : e.code || (e.status >= 400 && e.status < 500) ? `Supabase refused the sign-in: ${e.message}`
     : 'Sign-in is not answering. Check your connection and try again.';
 
   const change = location.hash === '#password'; 
