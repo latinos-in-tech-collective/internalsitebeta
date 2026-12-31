@@ -5,7 +5,7 @@ window.LITC_CONFIG = {
   // Leave both blank to show the dummy data in sample-data.js, with no sign-in and nothing saved.
   // Fill them in from the Supabase dashboard to use the database. The publishable key (sb_publishable_...) is meant
   // to be public. Never put a secret key (sb_secret_... or service_role) here: it opens the whole database.
-  supabase: { url: '', key: '' },
+  supabase: { url: 'https://veajinyeaaczoaezyluf.supabase.co', key: 'sb_publishable_Txix-n-KOKYeNHBxM37vIg_FfEkZyoE' },
   // The four accounts. Ids must match supabase/1-schema.sql.
   BOARD: [
     {"id":"rob","name":"Rob Cecil","first":"Rob"},
